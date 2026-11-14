@@ -16,6 +16,8 @@
 
 独立演示可通过 `GUARD_NEXT_PORT=8766 ./start-local.sh --demo` 启动。演示数据在 `data/guard-next-demo.db`，演示账号见 `data/demo-login.txt`。需要 Python 3.11+。启动脚本优先使用当前或上一层的 Python 环境，也可通过 uv 安装依赖。
 
+从私有仓库共享的数据库快照请在仓库的 Releases 下载。按压缩包内的 `RESTORE.txt` 把数据库放入 `data/`，运行 `./start-local.sh --local`，再用 `demo` / `demo` 登录。演示账号仅供本机使用。连接外部网络提供服务前，先禁用该账号或设置新密码。
+
 演示路径：
 
 1. 在「数据 → 风险事件库」打开「东港码头临时暂停装卸（演示）」，点「研判对我的项目影响」。
