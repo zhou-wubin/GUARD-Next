@@ -1,5 +1,6 @@
 import { api, can, country, dataBadge, empty, fmtDate, html, industry, mount, segment, sevBadge, tierBadge } from '../app.js';
 import { decisionList } from './decisions.js';
+import { listPreview } from '../lists.js';
 
 const STATUS = { operating: '在营', construction: '在建', prospect: '拟投' };
 
@@ -16,8 +17,9 @@ function timeline(project, rels) {
       <div class="badges"><span class="eyebrow">${country(project.country)} · ${segment(project.industry, project.segment) || industry(project.industry)} · ${STATUS[project.status] || project.status}</span>${dataBadge(project.data_status)}</div>
       <h3 style="margin:4px 0 10px">${project.name} <span class="muted mono">${project.code}</span></h3>
       <div class="timeline">
-        ${current.length ? current.map(row) : html`<p class="small muted">当前没有关联事件。</p>`}
-        ${history.length ? html`<div class="tl-zone">历史背景</div>${history.map(row)}` : ''}
+        ${current.length ? listPreview(current, (items) => items.map(row), { label: '查看更多当前事件' })
+          : html`<p class="small muted">当前没有关联事件。</p>`}
+        ${history.length ? html`<details class="list-more"><summary>查看历史背景 · ${history.length} 条</summary>${history.map(row)}</details>` : ''}
       </div>
       <div class="actions" style="margin-top:12px"><a class="btn sm" href="#/project-home?id=${project.id}">项目详情</a>
       ${can('analyst') ? html`<a class="btn sm" href="#/projects?id=${project.id}">编辑依赖</a>
@@ -28,13 +30,13 @@ function timeline(project, rels) {
 function column(title, desc, variant, rels) {
   return html`<div>
     <div class="col-head ${variant}"><h3>${title}</h3><p>${desc}</p></div>
-    <div class="list">${rels.length ? rels.map((r) => html`
+    ${rels.length ? listPreview(rels, (items) => html`<div class="list">${items.map((r) => html`
       <div class="item">
         <div class="meta">${tierBadge(r.tier)}<span>${r.project.code} ${r.project.name}</span></div>
         <a href="#/events?id=${r.event.id}">${r.event.title}</a>
         <div class="small muted">${(r.basis || []).map((b) => b.detail).join('；')}</div>
         ${r.tier === 'pending' && can('analyst') ? html`<div><a class="btn sm" href="#/assess?project_id=${r.project.id}&event_id=${r.event.id}">去核验</a></div>` : ''}
-      </div>`) : html`<p class="small muted" style="padding:6px 4px">暂无</p>`}</div></div>`;
+      </div>`)}</div>`) : html`<p class="small muted" style="padding:6px 4px">暂无</p>`}</div>`;
 }
 
 export async function render(root) {
@@ -61,11 +63,11 @@ export async function render(root) {
 
     <div class="rule-note"><b>时间性规则：</b>超出设定时效且没有新事态的事件归入历史背景。</div>
 
-    ${confirmed.length ? html`<section class="card flat"><div class="section-head"><h2>已发布直接影响</h2></div>${decisionList(confirmed)}</section>` : ''}
+    ${confirmed.length ? html`<section class="card flat"><div class="section-head"><h2>已发布直接影响</h2></div>${listPreview(confirmed, decisionList)}</section>` : ''}
 
     <section>
       <div class="section-head"><h2>项目风险动态时间线</h2><span class="muted">当前告警与历史背景分区</span></div>
-      <div class="cards">${projects.map((p) => timeline(p, byProject[p.id] || []))}</div>
+      ${listPreview(projects, (items) => html`<div class="cards">${items.map((p) => timeline(p, byProject[p.id] || []))}</div>`, { label: '查看更多项目' })}
     </section>
 
     <section>

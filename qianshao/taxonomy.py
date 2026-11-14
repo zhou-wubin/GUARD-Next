@@ -486,7 +486,8 @@ def meta() -> dict:
         "project_status": PROJECT_STATUS_ZH,
         "evidence_kinds": EVIDENCE_KIND_ZH,
         "alert_kinds": ALERT_KIND_ZH,
-        "source_kinds": {"rss": "RSS", "html": "列表页", "gdelt": "GDELT", "worldbank": "世界银行采购"},
+        "source_kinds": {"rss": "RSS", "html": "列表页", "gdelt": "GDELT", "worldbank": "世界银行采购",
+                         "newsdata": "NewsData.io"},
         "credibility": {"official": "官方", "mainstream": "主流媒体", "local": "地方媒体", "social": "社交 / 自媒体"},
     }
 

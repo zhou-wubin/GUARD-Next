@@ -13,23 +13,30 @@
 </head>
 <body class="next">
 <div class="app">
-  <aside class="sidebar">
-    <div class="module-brand"><a class="wordmark" href="/" aria-label="GUARD，返回项目巡检"><svg viewBox="4.74 4.9 22.56 22.6" aria-hidden="true"><path d="M23 10.5A9 9 0 1 0 25 17h-8"/></svg><span aria-hidden="true">UARD</span></a><div class="module-brand-context" id="railModuleContext" hidden></div></div>
-    <nav class="module-navigation" id="moduleNavigation" aria-label="主导航"></nav>
-  </aside>
-  <main class="main">
     <header class="topbar">
+      <div class="topbar-brand">
+        <a class="wordmark" href="/" aria-label="GUARD，返回项目巡检"><svg viewBox="4.74 4.9 22.56 22.6" aria-hidden="true"><path d="M23 10.5A9 9 0 1 0 25 17h-8"/></svg><span aria-hidden="true">UARD</span></a>
+        <details class="module-picker" id="modulePicker">
+          <summary aria-label="切换模块"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg><span>模块</span></summary>
+          <nav class="module-list" id="primaryModules" aria-label="切换模块"></nav>
+        </details>
+      </div>
       <div class="context"><span id="moduleContext"></span><span class="slash" aria-hidden="true">/</span><span id="crumb"></span></div>
+      <a class="btn ask-entry" href="/#/ask" aria-label="Guard Ask 智能问答"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 4H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h4l3 3 3-3h4a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2Z"/><path d="M8 10h8m-8 3h5"/></svg>Ask</a>
       <form class="search" id="searchForm" role="search"><input id="globalSearch" aria-label="搜索事件" placeholder="搜索事件标题或摘要" /></form>
       <div class="next-tools">
         <div id="account"></div>
       </div>
     </header>
+  <aside class="sidebar">
+    <div class="module-brand"><div class="module-brand-context" id="railModuleContext" hidden></div></div>
+    <nav class="module-navigation" id="moduleNavigation" aria-label="当前模块子菜单"></nav>
+  </aside>
+  <main class="main">
     <nav class="mobile-sections" id="mobileSections" aria-label="当前模块子菜单" hidden></nav>
     <div class="page" id="view" aria-live="polite"></div>
   </main>
 </div>
-<nav class="mobile-nav mobile-modules" id="mobileModules" aria-label="主导航"></nav>
 <div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
 <aside class="drawer" id="drawer" role="dialog" aria-modal="true" hidden></aside>
 <div class="toast" id="toast" role="status" hidden></div>

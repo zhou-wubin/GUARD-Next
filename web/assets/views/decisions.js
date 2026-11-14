@@ -1,4 +1,5 @@
 import { api, badge, can, dataBadge, empty, fmtDate, html, mount, options, parseHash, render as refreshPage, safeUrl, toast } from '../app.js';
+import { pageLinks, pageNumber } from '../lists.js';
 
 const MATCH = { pending: '待核验', indirect: '间接关联', weak: '仅国别相关', unmatched: '按现有资料未命中' };
 const STATUS = { draft: '待核验', needs_review: '需重新评估', published: '已发布', withdrawn: '已撤回' };
@@ -198,7 +199,10 @@ async function detail(root, id) {
 export async function render(root, params) {
   if (params.id) return detail(root, params.id);
   const records = await api('/v1/decisions');
+  const size = 15;
+  const page = Math.min(pageNumber(params.page), Math.max(1, Math.ceil(records.length / size)));
+  const visible = records.slice((page - 1) * size, page * size);
   mount(root, html`<div class="page-head"><div><h1>研判记录</h1><p>查看事件对项目的可能影响、核验依据和发布版本。</p></div>
     ${can('analyst') ? html`<div class="right"><a class="btn primary" href="#/assess">发起研判</a></div>` : ''}</div>
-    <section class="card flat">${decisionList(records)}</section>`);
+    <section class="card flat">${decisionList(visible)}${pageLinks('decisions', params, page, size, records.length)}</section>`);
 }

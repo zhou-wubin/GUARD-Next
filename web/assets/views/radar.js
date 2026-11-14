@@ -1,8 +1,10 @@
 // Guard Radar 机会雷达：招标、政策利好、资金合作等机会信号，按与在管项目的匹配度排序。
 // 匹配只说明「值得看」，机会是否成立仍要人去核实（接近 ≠ 证据）。默认看全部国家。
 import { api, badge, country, dataBadge, empty, fmtDate, html, industry, mount, navigate, options, raw, state, zh } from '../app.js';
+import { listPreview, pageLinks, pageNumber } from '../lists.js';
 
 const WINDOWS = { 30: '近 30 天', 90: '近 90 天', 365: '近一年' };
+const PAGE_SIZE = 8;
 const MATCH = { high: ['高匹配', 'brand'], medium: ['可关注', 'blue'], low: ['拓展线索', ''] };
 
 function deadline(d) {
@@ -35,9 +37,8 @@ function card(e) {
   </article>`;
 }
 
-function barList(rows) {
+function barList(rows, max = Math.max(1, ...rows.map(([, n]) => n))) {
   if (!rows.length) return html`<p class="muted small">没有数据。</p>`;
-  const max = Math.max(1, ...rows.map(([, n]) => n));
   return html`<ul class="bar-list">${rows.map(([label, n]) => html`<li><span class="label">${label}</span>
     <span class="track"><span class="bar opp" style="width:${Math.max(2, (n / max) * 100)}%"></span></span><span class="n">${n}</span></li>`)}</ul>`;
 }
@@ -85,8 +86,12 @@ export async function render(root, params) {
     with_amount: d.items.filter((e) => e.detail.amount).length,
   } : d.totals;
   const focusOnly = d.scope === 'focus';
+  const page = Math.min(pageNumber(params.page), Math.max(1, Math.ceil(d.items.length / PAGE_SIZE)));
+  const visible = d.items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const m = state.meta;
   const filtered = t.shown !== t.all;
+  const byCountry = d.by_country.map(([iso, n]) => [country(iso), n]);
+  const maxCountry = Math.max(1, ...byCountry.map(([, n]) => n));
 
   mount(root, html`
     <div class="page-head"><div><h1>${title}</h1><p>${description}
@@ -112,13 +117,14 @@ export async function render(root, params) {
       <section>
         <div class="section-head"><h2>${matching ? `匹配机会 ${t.shown} 条` : `共 ${t.shown} 条`}</h2>
           <span class="muted">${deadlines ? '按公告截止日排序' : '高匹配在前；同级先看快截止的'}</span></div>
-        ${d.items.length ? deadlines ? deadlineGroups(d.items) : html`<div class="list">${d.items.map(card)}</div>`
+        ${visible.length ? deadlines ? deadlineGroups(visible) : html`<div class="list">${visible.map(card)}</div>`
         : html`<div class="card flat">${empty(deadlines ? '暂无有明确截止日期的有效公告' : '没有符合条件的机会信号',
           deadlines || filtered ? '可以扩大公告时间范围或调整国家筛选。' : '可以调整范围，或在管理工作台补充招标和投资新闻信源。')}</div>`}
+        ${pageLinks(route, params, page, PAGE_SIZE, d.items.length)}
       </section>
       <aside class="radar-side">
         <section class="card viz-root"><div class="section-head"><h2>按国家</h2></div>
-          ${barList(d.by_country.map(([iso, n]) => [country(iso), n]))}</section>
+          ${listPreview(byCountry, (rows) => barList(rows, maxCountry), { size: 5, label: '查看更多国家' })}</section>
         <section class="card viz-root"><div class="section-head"><h2>按类型</h2></div>
           ${barList(d.by_type.map(([k, n]) => [zh('opportunity_types', k) === 'other' ? '其他' : zh('opportunity_types', k), n]))}</section>
         <section class="card viz-root"><div class="section-head"><h2>按阶段</h2></div>

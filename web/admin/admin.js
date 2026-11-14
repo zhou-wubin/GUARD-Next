@@ -8,6 +8,7 @@ const routes = {
   overview: ['概览', () => import('./views/overview.js')],
   sources: ['信源管理', () => import('./views/sources.js')],
   tasks: ['采集与任务', () => import('./views/tasks.js')],
+  articles: ['采集文章', () => import('./views/articles.js')],
   usage: ['费用与用量', () => import('./views/usage.js')],
   llm: ['大模型配置', () => import('./views/llm.js')],
   taxonomy: ['标签体系', () => import('./views/taxonomy.js')],
@@ -22,7 +23,7 @@ const routes = {
 
 const sections = {
   overview: [['overview', '运行概览']],
-  data: [['sources', '信源管理'], ['tasks', '采集与任务']],
+  data: [['sources', '信源管理'], ['tasks', '采集与任务'], ['articles', '采集文章']],
   strategy: [['rules', '业务规则'], ['taxonomy', '标签词典'], ['llm', '模型配置'], ['usage', '费用与用量'], ['knowledge', '专业知识库']],
   governance: [['quality', '数据质量'], ['audit', '操作日志']],
   organization: [['push', '推送渠道'], ['users', '用户与权限'], ['integrations', '应用接入']],

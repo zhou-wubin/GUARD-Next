@@ -1,7 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     gdelt_delay_sec: float = 6.0
     worker_interval_min: int = 30
     max_items_per_source: int = 60
+    newsdata_api_key: SecretStr = SecretStr("")
+    newsdata_pages_per_source: int = Field(default=2, ge=1)
 
     llm_enabled: bool = False
     llm_provider: str = "claude"  # claude | deepseek

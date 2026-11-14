@@ -13,7 +13,9 @@ def main() -> None:
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8000)
     serve.add_argument("--reload", action="store_true")
-    sub.add_parser("worker", help="常驻进程：按间隔运行流水线")
+    worker = sub.add_parser("worker", help="常驻进程：按间隔运行流水线")
+    worker.add_argument("--kind", choices=["newsdata"], help="只采集指定类型信源")
+    worker.add_argument("--once", action="store_true", help="只检查一次到期信源")
     once = sub.add_parser("run-once", help="立即运行一次流水线")
     once.add_argument("--source", type=int, action="append", help="只跑指定信源 id，可重复")
     sub.add_parser("init-db", help="建表")
@@ -99,22 +101,42 @@ def main() -> None:
     elif args.cmd == "label-compare":
         _label_compare(args.limit, args.dry_run, args.provider)
     elif args.cmd == "worker":
-        interval = get_settings().worker_interval_min
+        from . import db
+        from .seed import seed_newsdata_sources
+
+        settings = get_settings()
+        db.init_db()
+        if args.kind == "newsdata":
+            if not settings.newsdata_api_key.get_secret_value():
+                raise SystemExit("请设置 QS_NEWSDATA_API_KEY")
+            with db.SessionLocal.begin() as session:
+                added = seed_newsdata_sources(session)
+            logging.info("已新增 %d 条 NewsData.io 信源", added)
+        interval = min(settings.worker_interval_min, 5) if args.kind == "newsdata" else settings.worker_interval_min
         logging.info("worker 启动，每 %d 分钟检查一次到期信源", interval)
         while True:
-            _run_once(None, trigger="schedule")
+            try:
+                _run_once(None, trigger="schedule", source_kind=args.kind)
+            except Exception:
+                if args.once:
+                    raise
+                logging.exception("后台采集失败，下个周期重试")
+            if args.once:
+                break
             time.sleep(interval * 60)
 
 
-def _run_once(source_ids, trigger: str = "manual") -> None:
+def _run_once(source_ids, trigger: str = "manual", *, source_kind: str | None = None) -> None:
     from . import db
     from .models import FetchRun
     from .pipeline.runner import run_pipeline
 
     db.init_db()
-    run_id = run_pipeline(trigger=trigger, source_ids=source_ids, force=bool(source_ids) or trigger == "manual")
+    run_id = run_pipeline(trigger=trigger, source_ids=source_ids, force=bool(source_ids) or trigger == "manual",
+                          source_kind=source_kind)
     if run_id is None:
-        print("已有流水线在运行，本次跳过")
+        if not source_kind:
+            print("已有流水线在运行，本次跳过")
         return
     with db.SessionLocal() as session:
         run = session.get(FetchRun, run_id)

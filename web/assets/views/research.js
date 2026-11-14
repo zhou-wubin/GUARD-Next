@@ -76,10 +76,8 @@ function messageBody(data) {
 function transcript() {
   return html`${conversation.length ? conversation.map((turn) => html`
     <p class="ask-question">${turn.question}</p>
-    ${turn.data ? html`<article class="ask-reply"><strong class="ask-speaker">Guard Ask</strong>${messageBody(turn.data)}</article>` : ''}
-  `) : html`<div class="ask-welcome"><p>想了解哪个国家的法规、税务或项目动态？</p>
-    <div class="ask-examples" aria-label="示例问题">${examples.map((example) => html`
-      <button class="btn" type="button" data-example="${example}">${example} <span aria-hidden="true">↗</span></button>`)}</div></div>`}
+    ${turn.data ? html`<article class="ask-reply" aria-label="答复">${messageBody(turn.data)}</article>` : ''}
+  `) : ''}
   ${pending ? html`<p class="ask-status" role="status"><span aria-hidden="true"></span>正在匹配关键词并查找资料…</p>` : ''}
   ${error ? html`<p class="form-error" role="alert">${error}</p>` : ''}`;
 }
@@ -91,7 +89,9 @@ export function render(root, params) {
       <div class="actions">${can('admin') ? html`<a href="/admin/#/knowledge" class="btn ghost sm">知识库</a>` : ''}
         <button class="btn ghost sm" id="newAsk" type="button">新对话</button></div>
     </header>
-    <div class="ask-log" id="askLog" role="log" aria-label="对话记录" aria-live="polite">${transcript()}</div>
+    <div class="ask-log" id="askLog" role="log" aria-label="对话记录" aria-live="polite" tabindex="0" ${conversation.length ? '' : 'hidden'}>${transcript()}</div>
+    <div class="ask-compose">
+    <p class="ask-welcome" id="askWelcome" ${conversation.length ? 'hidden' : ''}>想了解哪个国家的法规、税务或项目动态？</p>
     <form class="ask-input" id="askChatForm">
       <textarea name="question" aria-label="输入问题" placeholder="输入问题，或继续追问…" rows="2" minlength="2" maxlength="500" required>${params.q || ''}</textarea>
       <div class="ask-input-actions">
@@ -103,18 +103,25 @@ export function render(root, params) {
         <button class="btn primary" type="submit">发送 <span aria-hidden="true">↑</span></button>
       </div>
     </form>
+    <div class="ask-examples" id="askExamples" aria-label="示例问题" ${conversation.length ? 'hidden' : ''}>${examples.map((example) => html`
+      <button class="btn" type="button" data-example="${example}">${example} <span aria-hidden="true">↗</span></button>`)}</div>
+    </div>
   </section>`);
   const form = root.querySelector('#askChatForm');
   const log = root.querySelector('#askLog');
   const input = form.elements.question;
   const submit = form.querySelector('[type=submit]');
   const reset = root.querySelector('#newAsk');
+  const prompts = root.querySelector('#askExamples');
+  const welcome = root.querySelector('#askWelcome');
   const sync = (scroll = false) => {
     if (!log.isConnected) return;
     mount(log, transcript());
+    log.hidden = conversation.length === 0 && !error;
+    welcome.hidden = prompts.hidden = conversation.length > 0;
     submit.disabled = pending;
     reset.disabled = pending || !conversation.length;
-    if (scroll) log.lastElementChild?.scrollIntoView({ block: 'nearest' });
+    if (scroll) log.scrollTop = log.scrollHeight;
   };
   refreshChat = sync;
   sync();
@@ -126,13 +133,14 @@ export function render(root, params) {
     sync();
     input.focus();
   });
-  log.addEventListener('click', (event) => {
+  prompts.addEventListener('click', (event) => {
     const example = event.target.closest('[data-example]');
     if (example) {
       input.value = example.dataset.example;
       input.focus();
-      return;
     }
+  });
+  log.addEventListener('click', (event) => {
     const link = event.target.closest('[data-jump]');
     if (!link) return;
     const sources = link.closest('.ask-reply').querySelector('[data-sources]');

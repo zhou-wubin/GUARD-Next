@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import case, func, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
 
 from ..db import get_session, utcnow
@@ -145,6 +145,68 @@ def test_source(source_id: int, session: Session = DB):
                         "opp_stage": labels.opp_stage, "opp_deadline": labels.opp_deadline,
                         "opp_amount": labels.opp_amount, "china_related": labels.china_related})
     return {"ok": True, "count": len(items), "items": preview}
+
+
+@router.get("/articles")
+def list_articles(source_id: int | None = None, q: str = "", offset: int = Query(0, ge=0), session: Session = DB):
+    query = select(Article.id, Article.title, Article.url, Article.domain, Article.language, Article.labels,
+                   Article.published_at, Article.fetched_at, Article.relevant, Source.name.label("source"))
+    query = query.outerjoin(Source, Source.id == Article.source_id)
+    if source_id is not None:
+        query = query.where(Article.source_id == source_id)
+    if term := q.strip():
+        query = query.where(or_(Article.title.icontains(term, autoescape=True),
+                                Article.labels["title_zh"].as_string().icontains(term, autoescape=True)))
+    total = session.scalar(select(func.count()).select_from(query.order_by(None).subquery()))
+    rows = session.execute(query.order_by(Article.fetched_at.desc(), Article.id.desc()).offset(offset).limit(20))
+    return {"total": total, "items": [
+        {"id": row.id, "title": row.title, "title_zh": (row.labels or {}).get("title_zh", ""),
+         "url": row.url, "domain": row.domain, "source": row.source, "language": row.language,
+         "published_at": row.published_at.isoformat() if row.published_at else None,
+         "fetched_at": row.fetched_at.isoformat(), "relevant": row.relevant}
+        for row in rows
+    ]}
+
+
+@router.get("/articles/{article_id}")
+def get_article(article_id: int, session: Session = DB):
+    article = session.get(Article, article_id) or _missing()
+    labels = article.labels or {}
+    return {"id": article.id, "title": article.title, "summary": article.summary, "content": article.content,
+            "title_zh": labels.get("title_zh", ""), "summary_zh": labels.get("summary_zh", ""),
+            "url": article.url, "domain": article.domain, "language": article.language,
+            "source": article.source.name if article.source else None,
+            "published_at": article.published_at.isoformat() if article.published_at else None,
+            "fetched_at": article.fetched_at.isoformat()}
+
+
+@router.post("/articles/{article_id}/chinese")
+def generate_article_chinese(article_id: int, session: Session = DB):
+    article = session.get(Article, article_id) or _missing()
+    labels = article.labels or {}
+    if article.language == "zh" or (
+        labels.get("title_zh") and (labels.get("summary_zh") or not (article.content or article.summary))
+    ):
+        return get_article(article_id, session)
+    try:
+        labeler = make_llm_labeler(session=session)
+    except ValueError as exc:
+        raise HTTPException(503, str(exc)) from None
+    if labeler.exhausted:
+        raise HTTPException(429, "今日模型调用已达上限")
+    title, body, published = article.title, article.content or article.summary, article.published_at
+    source = article.source.name if article.source else article.domain
+    session.rollback()
+    result = labeler.label(title=title, body=body, source_name=source, published_at=published,
+                           base=rule_label(title, body, published))
+    if result is None or not result.title_zh:
+        raise HTTPException(502, "未生成中文标题，请到大模型配置检查连接后重试")
+    article = session.get(Article, article_id) or _missing()
+    labels = article.labels or {}
+    article.labels = labels | {"title_zh": labels.get("title_zh") or result.title_zh,
+                               "summary_zh": labels.get("summary_zh") or (result.summary_zh if body else "")}
+    session.commit()
+    return get_article(article_id, session)
 
 
 def _missing():

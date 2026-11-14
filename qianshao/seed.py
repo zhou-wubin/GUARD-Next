@@ -7,9 +7,11 @@ from datetime import date
 
 from sqlalchemy import select
 
-from . import db
+from . import db, focus
+from .config import get_settings
 from .db import utcnow
 from .models import Dependency, Event, Follow, Project, Relation, Source
+from .pipeline.fetchers import NEWSDATA_URL
 from .pipeline.runner import process_events
 from .services.verification import verify
 
@@ -194,6 +196,18 @@ SOURCES = [
                '(Kenya OR Congo OR Zambia OR Ghana OR Nigeria OR Tanzania)'),
 ]
 
+NEWSDATA_SOURCES = tuple(
+    dict(name=f"NewsData.io · {region}", kind="newsdata", url=NEWSDATA_URL,
+         query=f"country={','.join(focus.NEWS_COUNTRY_CODES[code] for code in countries)}"
+               "&category=business,politics,technology,health,environment",
+         language="multi", credibility="mainstream", interval_min=60, fetch_full_text=False)
+    for region, countries in (
+        ("重点国第 1 组", focus.FOCUS_COUNTRIES[:5]),
+        ("重点国第 2 组", focus.FOCUS_COUNTRIES[5:10]),
+        ("重点国第 3 组", focus.FOCUS_COUNTRIES[10:]),
+    )
+)
+
 # 原型中的 4 组已核验样例（伊图里与南基伍拆成两个事件）
 SAMPLE_EVENTS = [
     dict(
@@ -283,6 +297,15 @@ FOLLOWS = [
 ]
 
 
+def seed_newsdata_sources(session) -> int:
+    if not get_settings().newsdata_api_key.get_secret_value():
+        return 0
+    existing = set(session.scalars(select(Source.name).where(Source.kind == "newsdata")))
+    missing = [source for source in NEWSDATA_SOURCES if source["name"] not in existing]
+    session.add_all(Source(**source) for source in missing)
+    return len(missing)
+
+
 def seed(demo: bool = True) -> str:
     db.init_db()
     added = {"sources": 0, "events": 0, "projects": 0, "follows": 0}
@@ -291,6 +314,7 @@ def seed(demo: bool = True) -> str:
             if not session.scalar(select(Source.id).where(Source.name == data["name"])):
                 session.add(Source(**data))
                 added["sources"] += 1
+        added["sources"] += seed_newsdata_sources(session)
         if not demo:
             session.commit()
             return f"已导入：信源 {added['sources']}"

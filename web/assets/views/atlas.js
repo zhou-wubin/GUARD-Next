@@ -3,6 +3,8 @@
 // 数据全部来自已采集事件，态势摘要也是用统计数字拼的，不额外调用大模型。
 import { api, badge, can, dataBadge, empty, fmtDate, html, industry, mount, navigate, raw, safeUrl, sevBadge, state, toast, zh } from '../app.js';
 import { columnChart, legend, redrawOnResize } from '../viz.js';
+import { listPreview, pageLinks, pageNumber } from '../lists.js';
+import { latestNewsSection, loadLatestNews } from './latest-news.js';
 
 const WINDOWS = [[30, '近 30 天'], [90, '近 90 天'], [365, '近一年']];
 const HEAT = { high: ['热度高', 'red'], medium: ['热度中', 'amber'], low: ['热度低', ''], none: ['无风险事件', ''] };
@@ -144,16 +146,18 @@ async function renderOverview(root, days, params) {
     </form></div>
     <div class="info-note">${d.rule}。区域按联合国地理分区。有在管项目的国家排在前面；点一行看国家详情。</div>
 
-    <div class="card flat desktop-only" style="padding:0">${active.length ? html`<div class="table-wrap"><table>
+    ${active.length ? html`<section aria-label="有动态或项目的国家">${listPreview(active, (items) => html`
+      <div class="card flat desktop-only" style="padding:0"><div class="table-wrap"><table>
       <thead><tr><th>国家</th><th>风险热度</th><th>风险事件</th><th>主要风险</th><th>机会</th><th>涉中资</th><th>在管项目</th><th>当地信源</th><th>最近事件</th></tr></thead>
-      <tbody>${active.map(countryRow)}</tbody></table></div>`
-    : quiet.length ? '' : empty('没有符合条件的国家', '换个区域或国家名。')}</div>
-    <div class="country-cards mobile-only">${active.length ? active.map(countryCard) : quiet.length ? '' : html`<div class="card flat">${empty('没有符合条件的国家', '换个区域或国家名。')}</div>`}</div>
+      <tbody>${items.map(countryRow)}</tbody></table></div></div>
+      <div class="country-cards mobile-only">${items.map(countryCard)}</div>`, { size: 8, label: '查看更多国家' })}</section>`
+      : quiet.length ? '' : html`<div class="card flat">${empty('没有符合条件的国家', '换个区域或国家名。')}</div>`}
 
     ${quiet.length ? html`<section class="card flat"><div class="section-head"><h2>这段时间没有动态的国家 ${quiet.length} 个</h2>
         <span class="muted">没有采集到事件，不代表没有风险；当地信源为 0 的国家尤其要留意</span></div>
-      <div class="quiet-grid">${quiet.map((c) => html`<a href="#/atlas?c=${c.country}&days=${days}">${c.name}
-        <span class="muted small">${c.local_sources ? `${c.local_sources} 个当地信源` : '无当地信源'}</span></a>`)}</div></section>` : ''}`);
+      ${listPreview(quiet, (items) => html`<div class="quiet-grid">${items.map((c) => html`<a href="#/atlas?c=${c.country}&days=${days}">${c.name}
+        <span class="muted small">${c.local_sources ? `${c.local_sources} 个当地信源` : '无当地信源'}</span></a>`)}</div>`,
+        { size: 8, label: '查看更多无动态国家' })}</section>` : ''}`);
 
   root.querySelectorAll('tr[data-c]').forEach((tr) => {
     const open = () => navigate('atlas', { c: tr.dataset.c, days });
@@ -175,11 +179,13 @@ async function renderCountry(root, iso, days) {
   const t = d.totals;
   const p = d.profile || {};
   const pending = d.projects.reduce((s, x) => s + x.pending, 0);
+  const events = (items) => html`<div class="list">${items.map(eventItem)}</div>`;
   const lists = [
-    d.risks.length && html`<section><div class="section-head"><h2>风险事件</h2><span class="muted">先看严重的，再看新的；最多 10 条</span></div>
-      <div class="list">${d.risks.map(eventItem)}</div></section>`,
+    d.risks.length && html`<section><div class="section-head"><h2>风险事件</h2>
+      <a class="small" href="#/events?country=${d.country}&kind=risk">查看该国风险事件库 →</a></div>
+      ${listPreview(d.risks, events, { label: '查看更多本期风险' })}</section>`,
     d.opportunities.length && html`<section><div class="section-head"><h2>机会信号</h2><a class="small" href="#/radar?country=${d.country}&days=${days}">在机会雷达看匹配 →</a></div>
-      <div class="list">${d.opportunities.map(eventItem)}</div></section>`,
+      ${listPreview(d.opportunities, events, { label: '查看更多本期机会' })}</section>`,
   ].filter(Boolean);
 
   mount(root, html`
@@ -232,32 +238,34 @@ async function renderCountry(root, iso, days) {
           <td class="num">${b.risk}</td><td class="num">${b.opportunity}</td></tr>`)}</tbody></table></div></details>
     </section>
 
-    <div class="grid-2 align-start">
+    <details class="card flat country-analysis"><summary>查看风险构成、产业与热点</summary><div class="grid-2 align-start">
       <section class="card viz-root"><div class="section-head"><h2>风险构成</h2><span class="muted">一个事件可以有多个风险标签</span></div>
         ${barList(d.risk_tags.map(([k, n]) => [zh('risk_tags', k), n]), 'risk')}</section>
       <section class="card"><div class="section-head"><h2>重点产业</h2><span class="muted">6 大优势产业，按事件计数</span></div>
         ${focusTable(d)}</section>
       <section class="card"><div class="section-head"><h2>热点地点</h2></div>${chips(d.places)}</section>
       <section class="card"><div class="section-head"><h2>相关机构</h2></div>${chips(d.organizations)}</section>
-    </div>
+    </div></details>
 
     <section><div class="section-head"><h2>在管项目</h2><span class="muted">只统计当前（30 天内）事件形成的关系</span></div>
-      ${d.projects.length ? html`<div class="list">${d.projects.map((x) => html`<article class="item ${x.direct ? 'red' : x.pending ? 'amber' : ''}">
+      ${d.projects.length ? listPreview(d.projects, (items) => html`<div class="list">${items.map((x) => html`<article class="item ${x.direct ? 'red' : x.pending ? 'amber' : ''}">
         <div class="meta"><b>${x.code}</b><span>${x.name}</span><span>${industry(x.industry)} · ${zh('project_status', x.status)}</span></div>
         <div class="badges">${x.direct ? badge(`已核实直接影响 ${x.direct}`, 'red') : ''}${x.pending ? badge(`待核实 ${x.pending}`, 'amber') : ''}${x.indirect ? badge(`间接关联 ${x.indirect}`, 'blue') : ''}
           ${x.direct || x.pending || x.indirect ? '' : html`<span class="muted small">暂无当前关系</span>`}</div>
         <div class="actions"><a class="btn sm" href="#/monitor">项目风险监控</a>${x.pending ? html`<a class="btn sm primary" href="#/verify">去核验</a>` : ''}</div>
-      </article>`)}</div>`
+      </article>`)}</div>`, { label: '查看更多在管项目' })
       : html`<div class="card flat">${empty('这个国家还没有在管项目', '在「我的项目」登记后，这里会显示项目敞口和待核实的关系。', { href: '#/projects', label: '去登记项目' })}</div>`}
     </section>
 
     ${d.china_events.length ? html`<section><div class="section-head"><h2>涉中资动态</h2><span class="muted">报道里涉及中国企业、中国公民或中国资金的事件</span></div>
-      <div class="list">${d.china_events.map(eventItem)}</div></section>` : ''}
+      ${listPreview(d.china_events, events, { label: '查看更多涉中资动态' })}</section>` : ''}
 
     ${lists.length === 2 ? html`<div class="grid-2 align-start">${lists}</div>`
     : lists.length === 1 ? lists[0]
       : html`<div class="card flat"><p class="muted">这段时间没有采集到${d.name}的风险事件和机会信号。</p></div>`}
     ${lists.length === 1 ? html`<p class="muted small">这段时间没有${d.risks.length ? '机会信号' : '风险事件'}。</p>` : ''}
+
+    ${d.focus ? latestNewsSection() : ''}
 
     <section class="card"><div class="section-head"><h2>信源覆盖</h2><span class="muted">本国当地媒体；AllAfrica、Africanews 等区域媒体也会报道这个国家</span></div>
       ${d.sources.length ? html`<div class="chips">${d.sources.map((s) => html`<span class="chip">${s.name}
@@ -266,6 +274,7 @@ async function renderCountry(root, iso, days) {
         ? html`可以在 <a href="/admin/#/sources">管理台 · 信源管理</a> 添加。` : '可以请运营在管理台添加。'}</p>`}
     </section>`);
 
+  loadLatestNews(root.querySelector('[data-latest-news]'), d.country);
   root.querySelector('#followBtn')?.addEventListener('click', async (e) => {
     const btn = e.currentTarget;
     btn.disabled = true;
@@ -293,6 +302,9 @@ async function renderSpecialty(root, days, params, route) {
       a.local_sources - b.local_sources || b.risk - a.risk || a.name.localeCompare(b.name, 'zh-CN'));
   const gaps = allRows.filter((c) => c.coverage_gap);
   const rows = !projects && params.gaps === '1' ? gaps : allRows;
+  const size = 15;
+  const page = Math.min(pageNumber(params.page), Math.max(1, Math.ceil(rows.length / size)));
+  const visible = rows.slice((page - 1) * size, page * size);
   mount(root, html`
     <div class="page-head"><div><h1>${projects ? '在管项目敞口' : '信源覆盖'}</h1>
       <p>${projects ? '按项目所在国家查看风险热度、待核实关系和国别动态。' : '查看各国已启用的当地信源，优先补足有项目或有动态的国家。'}</p></div></div>
@@ -313,16 +325,17 @@ async function renderSpecialty(root, days, params, route) {
     <section class="card flat" style="padding:0">${rows.length ? html`<div class="table-wrap"><table>
       <thead><tr><th>国家</th><th>在管项目</th><th>${projects ? '风险热度' : '当地信源'}</th>
       <th>${projects ? '待核实关系' : '覆盖状态'}</th><th>风险事件</th></tr></thead>
-      <tbody>${rows.map((c) => html`<tr>
+      <tbody>${visible.map((c) => html`<tr>
         <td><a href="#/atlas?c=${c.country}&days=${days}">${c.name}</a></td><td>${c.projects}</td>
         <td>${projects ? heatBadge(c.heat) : c.local_sources}</td>
         <td>${projects ? c.pending : c.coverage_gap ? badge('待补当地信源', 'amber') : c.local_sources ? '已有信源' : '暂无当地信源'}</td>
-        <td>${c.risk}</td></tr>`)}</tbody></table></div>`
+        <td>${c.risk}</td></tr>`)}</tbody></table></div>${pageLinks(route, params, page, size, rows.length)}`
     : empty(projects ? '当前范围内没有在管项目' : '当前范围内没有符合条件的国家', '可以切换查看范围。')}</section>`);
   root.querySelectorAll('[data-scope]').forEach((button) => button.addEventListener('click',
-    () => navigate(route, { ...params, scope: button.dataset.scope, days })));
+    () => { const { page, ...filters } = params; navigate(route, { ...filters, scope: button.dataset.scope, days }); }));
   root.querySelector('#coverageGaps')?.addEventListener('click', () => {
-    const next = { ...params, days };
+    const { page, ...filters } = params;
+    const next = { ...filters, days };
     if (params.gaps === '1') delete next.gaps;
     else next.gaps = '1';
     navigate(route, next);
@@ -336,5 +349,5 @@ export async function render(root, params) {
   else if (params.c) await renderCountry(root, params.c.toUpperCase(), days);
   else await renderOverview(root, days, params);
   root.querySelectorAll('[data-days]').forEach((b) => b.addEventListener('click',
-    () => navigate(route, { ...params, days: b.dataset.days })));
+    () => { const { page, ...filters } = params; navigate(route, { ...filters, days: b.dataset.days }); }));
 }

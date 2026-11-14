@@ -1,12 +1,13 @@
 """信源适配器。每个适配器把一个信源变成一组 RawItem，不做任何判断。"""
 
 import hashlib
+import logging
 import re
 import time
 import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from urllib.robotparser import RobotFileParser
 
@@ -18,9 +19,16 @@ from ..config import get_settings
 from ..rules import today
 from .extract import clean_text, strip_html
 
+log = logging.getLogger(__name__)
+
 GDELT_URL = "https://api.gdeltproject.org/api/v2/doc/doc"
+NEWSDATA_URL = "https://newsdata.io/api/1/latest"
 _TRACKING = re.compile(r"^(utm_|fbclid$|gclid$|mc_cid$|mc_eid$|ref$|cmpid$)", re.IGNORECASE)
 _GDELT_LANG = {"english": "en", "french": "fr", "chinese": "zh", "portuguese": "pt", "arabic": "ar", "swahili": "sw"}
+_NEWSDATA_LANG = _GDELT_LANG | {
+    "afrikaans": "af", "amharic": "am", "hausa": "ha", "indonesian": "id", "russian": "ru",
+    "somali": "so", "spanish": "es", "turkish": "tr", "yoruba": "yo",
+}
 
 
 @dataclass
@@ -32,6 +40,12 @@ class RawItem:
     language: str = ""
     # 结构化信源（如世界银行采购公告）直接给出的标签字段，打标之后覆盖上去，见 labeler.apply_preset
     preset: dict | None = None
+
+
+class PartialFetch(ValueError):
+    def __init__(self, message: str, items: list[RawItem]):
+        super().__init__(message)
+        self.items = items
 
 
 def normalize_url(url: str) -> str:
@@ -113,11 +127,12 @@ class PoliteClient:
             self._robots[base] = rp
         return rp.can_fetch(self.user_agent, url)
 
-    def get(self, url: str, *, params: dict | None = None, delay: float | None = None) -> httpx.Response:
+    def get(self, url: str, *, params: dict | None = None, delay: float | None = None,
+            headers: dict | None = None, follow_redirects: bool = True) -> httpx.Response:
         if not self.allowed(url):
             raise RobotsDisallowed(f"robots.txt 不允许抓取：{url}")
         self._wait(urlsplit(url).netloc, self.delay if delay is None else delay)
-        resp = self.http.get(url, params=params)
+        resp = self.http.get(url, params=params, headers=headers, follow_redirects=follow_redirects)
         resp.raise_for_status()
         return resp
 
@@ -317,9 +332,91 @@ def fetch_worldbank(client: PoliteClient, source) -> list[RawItem]:
     return [item for n in data.get("procnotices") or [] if (item := worldbank_item(n))]
 
 
+def _newsdata_page(client: PoliteClient, params: dict[str, str], key: str) -> dict:
+    try:
+        response = client.get(NEWSDATA_URL, params=params, headers={"X-ACCESS-KEY": key}, follow_redirects=False)
+    except httpx.HTTPStatusError as exc:
+        status = exc.response.status_code
+        messages = {403: "请检查密钥权限和查询参数", 422: "请检查查询参数", 429: "已达配额或限流，请稍后再试"}
+        raise ValueError(f"NewsData.io HTTP {status}：{messages.get(status, '接口请求失败')}") from None
+    except httpx.RequestError:
+        raise ValueError("无法连接 NewsData.io") from None
+    try:
+        data = response.json()
+    except ValueError:
+        raise ValueError("NewsData.io 返回的不是 JSON") from None
+    if not isinstance(data, dict) or data.get("status") != "success" or not isinstance(data.get("results"), list):
+        raise ValueError("NewsData.io 未返回有效的文章列表")
+    return data
+
+
+def _newsdata_items(articles: list) -> list[RawItem]:
+    items = []
+    for article in articles:
+        if not isinstance(article, dict):
+            continue
+        title, url = article.get("title"), article.get("link")
+        if not isinstance(title, str) or not isinstance(url, str):
+            continue
+        try:
+            parts = urlsplit(url)
+        except ValueError:
+            continue
+        title = clean_text(title)
+        if not title or parts.scheme not in ("http", "https") or not parts.hostname or len(url) > 1000:
+            continue
+        published = None
+        try:
+            stamp = datetime.fromisoformat(article.get("pubDate") or "")
+            if stamp.tzinfo:
+                published = stamp.astimezone(UTC).replace(tzinfo=None)
+            elif article.get("pubDateTZ") in (None, "", "UTC"):
+                published = stamp
+        except (ValueError, TypeError):
+            pass
+        description, language = article.get("description"), article.get("language")
+        items.append(RawItem(
+            url=url, title=title, summary=strip_html(description) if isinstance(description, str) else "",
+            published_at=published, language=_NEWSDATA_LANG.get(str(language).lower(), ""),
+        ))
+    return items
+
+
+def fetch_newsdata(client: PoliteClient, source) -> list[RawItem]:
+    """按页采集。查询国家限定覆盖范围，事件国别仍由打标流程判断。"""
+    settings = get_settings()
+    key = settings.newsdata_api_key.get_secret_value()
+    if not key:
+        raise ValueError("请在服务环境中配置 QS_NEWSDATA_API_KEY")
+    params = dict(parse_qsl(source.query or ""))
+    if source.url not in ("", NEWSDATA_URL) or any(k.casefold() == "apikey" for k in params):
+        raise ValueError("NewsData.io 信源地址或鉴权配置有误")
+    params.setdefault("removeduplicate", "1")
+    items = []
+    seen_pages = set()
+    for page in range(settings.newsdata_pages_per_source):
+        try:
+            data = _newsdata_page(client, params, key)
+        except ValueError as exc:
+            if items:
+                raise PartialFetch(f"第 {page + 1} 页失败，已保留前 {page} 页：{exc}", items) from None
+            raise
+        if page == 0:
+            total = data.get("totalResults")
+            log.info("%s：接口匹配 %s 篇", source.name, total if isinstance(total, int) else "数量未知")
+        items.extend(_newsdata_items(data["results"]))
+        cursor = data.get("nextPage")
+        if len(items) >= settings.max_items_per_source or not isinstance(cursor, str) or not cursor or cursor in seen_pages:
+            break
+        seen_pages.add(cursor)
+        params["page"] = cursor
+    return items[:settings.max_items_per_source]
+
+
 FETCHERS: dict[str, Callable[[PoliteClient, object], list[RawItem]]] = {
     "rss": fetch_rss,
     "html": fetch_html,
     "gdelt": fetch_gdelt,
     "worldbank": fetch_worldbank,
+    "newsdata": fetch_newsdata,
 }

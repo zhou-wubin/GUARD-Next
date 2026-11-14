@@ -2,7 +2,9 @@ import {
   api, badge, can, closeDrawer, country, dataBadge, empty, evidenceBadge, fmtDate, freshBadge, html, industry, mount, navigate,
   openDrawer, options, raw, safeUrl, segment, sevBadge, state, tierBadge, toast, zh,
 } from '../app.js';
+import { pageLinks, pageNumber } from '../lists.js';
 
+const PAGE_SIZE = 20;
 const FILTERS = ['country', 'industry', 'tag', 'kind', 'freshness', 'review', 'q'];
 const SUG_STATUS = { pending: '待审核', accepted: '已采纳', rejected: '已驳回' };
 
@@ -35,8 +37,16 @@ function row(e) {
 
 export async function render(root, params) {
   const query = new URLSearchParams(Object.entries(params).filter(([k, v]) => FILTERS.includes(k) && v));
-  query.set('limit', '200');
-  const data = await api('/events?' + query);
+  let page = Math.min(pageNumber(params.page), Math.floor(Number.MAX_SAFE_INTEGER / PAGE_SIZE));
+  query.set('limit', PAGE_SIZE);
+  query.set('offset', (page - 1) * PAGE_SIZE);
+  let data = await api('/events?' + query);
+  const lastPage = Math.max(1, Math.ceil(data.total / PAGE_SIZE));
+  if (page > lastPage) {
+    page = lastPage;
+    query.set('offset', (page - 1) * PAGE_SIZE);
+    data = await api('/events?' + query);
+  }
   mount(root, html`
     <div class="page-head"><div><h1>风险事件库</h1><p>事件级证据、归因边界与经营影响统一查看；每个事件可追溯到原文</p></div></div>
     <div class="card flat">${filterBar(params)}</div>
@@ -44,7 +54,8 @@ export async function render(root, params) {
       ${data.items.length ? html`<div class="table-wrap"><table>
         <thead><tr><th>日期</th><th>事件</th><th>国家</th><th>行业</th><th>等级</th><th>证据级别</th><th>信源</th></tr></thead>
         <tbody>${data.items.map(row)}</tbody></table></div>
-        <p class="small muted" style="padding:10px 14px">共 ${data.total} 个事件${data.total > data.items.length ? `，显示前 ${data.items.length} 个` : ''}</p>`
+        ${data.total > PAGE_SIZE ? pageLinks('events', params, page, PAGE_SIZE, data.total)
+          : html`<p class="small muted" style="padding:10px 14px">共 ${data.total} 个事件</p>`}`
       : empty('没有符合条件的事件', '试试调整筛选条件。')}
     </div>`);
 

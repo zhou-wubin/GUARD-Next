@@ -15,7 +15,7 @@ from ..services import taxonomy_store
 from .alerts import alert_for_relation, alerts_for_follows, push
 from .cluster import assign
 from .extract import content_hash, extract_html
-from .fetchers import FETCHERS, PoliteClient, RawItem, RobotsDisallowed, domain_of, url_hash
+from .fetchers import FETCHERS, PartialFetch, PoliteClient, RawItem, RobotsDisallowed, domain_of, url_hash
 from .labeler import apply_preset, rule_label
 from .llm import llm_enabled, make_llm_labeler
 from .matcher import match_event
@@ -112,30 +112,46 @@ def _make_labeler(errors: list, session: Session | None = None):
 
 
 def run_pipeline(trigger: str = "manual", source_ids: list[int] | None = None, force: bool = False,
-                 client: PoliteClient | None = None) -> int | None:
+                 client: PoliteClient | None = None, *, source_kind: str | None = None) -> int | None:
     """返回本次 FetchRun 的 id；已有流水线在运行时返回 None。"""
     if not _lock.acquire(blocking=False):
         return None
     try:
         with db.SessionLocal() as session:
-            recent = utcnow() - timedelta(hours=1)
+            now = utcnow()
+            recent = now - timedelta(hours=1)
             if session.scalar(select(FetchRun.id).where(FetchRun.status == "running", FetchRun.started_at >= recent)):
                 return None
+            if source_kind and not force and not source_ids:
+                statuses = session.scalars(select(Source).where(Source.kind == source_kind, Source.enabled.is_(True)))
+                if not any(_due(source, now) for source in statuses):
+                    return None
             run = FetchRun(trigger=trigger)
             session.add(run)
             session.commit()
-            _execute(session, run, source_ids, force, client)
+            try:
+                _execute(session, run, source_ids, force, client, source_kind=source_kind)
+            except Exception:
+                session.rollback()
+                run.status = "error"
+                run.finished_at = utcnow()
+                run.errors = [{"source": "流水线", "error": "采集任务异常结束"}]
+                session.commit()
+                raise
             return run.id
     finally:
         _lock.release()
 
 
-def _execute(session: Session, run: FetchRun, source_ids, force: bool, client: PoliteClient | None) -> None:
+def _execute(session: Session, run: FetchRun, source_ids, force: bool, client: PoliteClient | None,
+             *, source_kind: str | None = None) -> None:
     taxonomy_store.ensure_fresh(session)  # worker 进程：后台改过词典就先重新加载
     now = utcnow()
     query = select(Source).where(Source.enabled.is_(True))
     if source_ids:
         query = select(Source).where(Source.id.in_(source_ids))
+    if source_kind:
+        query = query.where(Source.kind == source_kind)
     sources = [s for s in session.scalars(query).all() if force or source_ids or _due(s, now)]
     errors: list[dict] = []
     stats = {"fetched": 0, "new_articles": 0, "relevant": 0, "llm_calls": 0}
@@ -150,8 +166,10 @@ def _execute(session: Session, run: FetchRun, source_ids, force: bool, client: P
                 source.last_status, source.last_error, source.last_count = "ok", "", len(items)
             except Exception as exc:
                 log.warning("信源 %s 采集失败：%s", source.name, exc)
-                items = []
+                items = exc.items if isinstance(exc, PartialFetch) else []
                 source.last_status, source.last_error = "error", str(exc)[:500]
+                if isinstance(exc, PartialFetch):
+                    source.last_count = len(items)
                 errors.append({"source": source.name, "error": str(exc)[:300]})
             source.last_fetched_at = utcnow()
             session.commit()
@@ -186,6 +204,7 @@ def _execute(session: Session, run: FetchRun, source_ids, force: bool, client: P
     run.new_relations, run.new_alerts = new_relations, len(alerts)
     run.errors = errors
     failed_sources = {e["source"] for e in errors} & {s.name for s in sources}
-    run.status = "ok" if not errors else ("error" if sources and len(failed_sources) >= len(sources) else "partial")
+    run.status = "ok" if not errors else ("error" if sources and len(failed_sources) >= len(sources)
+                                          and not stats["fetched"] else "partial")
     run.finished_at = utcnow()
     session.commit()

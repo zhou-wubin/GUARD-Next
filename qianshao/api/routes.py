@@ -1,15 +1,16 @@
 from datetime import timedelta
 from typing import Literal
+from urllib.parse import parse_qsl
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, or_, select
+from sqlalchemy import Text, cast, func, or_, select
 from pydantic import BaseModel, ValidationError
 from sqlalchemy.orm import Session, selectinload
 
 from .. import focus
 from .. import taxonomy as tx
 from ..db import get_session, utcnow
-from ..models import Alert, Article, CorrectionSuggestion, Dependency, Event, FetchRun, Follow, Project, Relation, User
+from ..models import Alert, Article, CorrectionSuggestion, Dependency, Event, FetchRun, Follow, Project, Relation, Source, User
 from ..pipeline.alerts import alert_for_relation
 from ..pipeline.matcher import match_event
 from ..rules import AUTO_TIERS, freshness
@@ -135,6 +136,33 @@ def stats(session: Session = DB):
 @router.get("/brief/daily")
 def brief(session: Session = DB):
     return daily_brief(session)
+
+
+@router.get("/news/latest")
+def latest_news(country: str | None = None, limit: int = Query(6, ge=1, le=30), session: Session = DB):
+    if country is not None and country not in focus.FOCUS_COUNTRIES:
+        raise HTTPException(422, "请选择重点国")
+    country_labels = cast(Article.labels["countries"], Text)
+    countries = (country,) if country else focus.FOCUS_COUNTRIES
+    query = select(Article).join(Source).where(
+        Source.kind == "newsdata", or_(*(country_labels.like(f'%"{code}"%') for code in countries))
+    )
+    articles = session.scalars(query.order_by(func.coalesce(Article.published_at, Article.fetched_at).desc(),
+                                              Article.id.desc()).limit(limit)).all()
+    sources = session.scalars(select(Source).where(Source.kind == "newsdata", Source.last_status == "ok")).all()
+    if country:
+        code = focus.NEWS_COUNTRY_CODES[country]
+        sources = [source for source in sources
+                   if code in dict(parse_qsl(source.query)).get("country", "").lower().split(",")]
+    checked = max((source.last_fetched_at for source in sources if source.last_fetched_at), default=None)
+    return {
+        "last_checked_at": checked.isoformat() if checked else None,
+        "items": [
+            {"title": article.title, "url": article.url, "domain": article.domain, "event_id": article.event_id,
+             "published_at": article.published_at.isoformat() if article.published_at else None}
+            for article in articles
+        ],
+    }
 
 
 # ---------------------------------------------------------------- 事件

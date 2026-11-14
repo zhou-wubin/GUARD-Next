@@ -86,6 +86,8 @@ def relabel(dry_run: bool = False, use_llm: bool = True, force_llm: bool = False
                 for key, value in (labeler.last_usage or {}).items():
                     usage[key] += value
             labels = apply_preset(labels, (art.labels or {}).get("preset"))  # 世界银行公告等结构化字段重标后照旧
+            labels.title_zh = labels.title_zh or (art.labels or {}).get("title_zh") or ""
+            labels.summary_zh = labels.summary_zh or (art.labels or {}).get("summary_zh") or ""
             art.labels, art.labeler, art.relevant = labels.to_json(), labels.labeler, labels.relevant
             session.flush()
             if labels.relevant:

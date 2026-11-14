@@ -1,6 +1,7 @@
 import {
   api, can, closeDrawer, country, dataBadge, empty, html, industry, mount, navigate, openDrawer, options, segment, state, toast, zh,
 } from '../app.js';
+import { listPreview, pageLinks, pageNumber } from '../lists.js';
 
 const STATUS = { operating: '在营', construction: '在建', prospect: '拟投' };
 
@@ -94,22 +95,26 @@ function openForm(p) {
 
 export async function render(root, params) {
   const projects = await api('/projects');
+  const size = 9;
+  const page = Math.min(pageNumber(params.page), Math.max(1, Math.ceil(projects.length / size)));
+  const visible = projects.slice((page - 1) * size, page * size);
   mount(root, html`
     <div class="page-head"><div><h1>项目台账</h1><p>登记在管和拟投项目及其依赖。没有项目台账，系统只能做国别 / 标签弱提醒。</p></div>
       <div class="right">${can('analyst') ? html`<button class="btn primary" id="newBtn" type="button">＋ 新增项目</button>` : ''}</div></div>
-    ${projects.length ? html`<div class="cards">${projects.map((p) => html`
+    ${visible.length ? html`<div class="cards">${visible.map((p) => html`
       <article class="card">
         <div class="badges"><span class="eyebrow">${country(p.country)} · ${industry(p.industry)}${p.segment ? ' · ' + segment(p.industry, p.segment) : ''} · ${STATUS[p.status]}</span>${dataBadge(p.data_status)}</div>
         <h3 style="margin:4px 0 8px"><a href="#/project-home?id=${p.id}">${p.name}</a> <span class="muted mono">${p.code}</span></h3>
-        <ul class="plain small">${p.dependencies.map((d) => html`<li><span class="muted">${zh('dependency_kinds', d.kind)}：</span>${d.name}${d.aliases.length ? html` <span class="muted">（${d.aliases.join(' / ')}）</span>` : ''}</li>`)}</ul>
-        ${p.dependencies.length ? '' : html`<p class="small muted">还没有登记依赖。</p>`}
+        ${p.dependencies.length ? listPreview(p.dependencies, (items) => html`<ul class="plain small">${items.map((d) => html`<li><span class="muted">${zh('dependency_kinds', d.kind)}：</span>${d.name}${d.aliases.length ? html` <span class="muted">（${d.aliases.join(' / ')}）</span>` : ''}</li>`)}</ul>`, { label: '查看更多依赖' })
+          : html`<p class="small muted">还没有登记依赖。</p>`}
         <div class="badges" style="margin-top:10px">
           ${p.relation_counts.direct_verified ? html`<span class="badge red">已核实 ${p.relation_counts.direct_verified}</span>` : ''}
           ${p.relation_counts.pending ? html`<span class="badge amber">待核实 ${p.relation_counts.pending}</span>` : ''}
           ${p.relation_counts.indirect ? html`<span class="badge blue">间接 ${p.relation_counts.indirect}</span>` : ''}
           ${can('analyst') ? html`<button class="btn sm" type="button" data-edit="${p.id}" style="margin-left:auto">编辑</button>` : ''}</div>
       </article>`)}</div>`
-    : html`<div class="card">${empty('还没有登记项目', '新增第一个项目，并登记它的作业地点、运输路线、服务商和合同对手方。')}</div>`}`);
+    : html`<div class="card">${empty('还没有登记项目', '新增第一个项目，并登记它的作业地点、运输路线、服务商和合同对手方。')}</div>`}
+    ${pageLinks('projects', params, page, size, projects.length)}`);
   root.querySelector('#newBtn')?.addEventListener('click', () => openForm(null));
   root.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => openForm(projects.find((p) => String(p.id) === b.dataset.edit))));
   if (params.id && can('analyst')) {

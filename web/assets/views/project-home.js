@@ -1,23 +1,24 @@
 import { api, can, country, dataBadge, empty, fmtDate, html, industry, mount, tierBadge, zh } from '../app.js';
 import { decisionList } from './decisions.js';
+import { listPreview } from '../lists.js';
 
 const STATUS = { operating: '在营', construction: '在建', prospect: '拟投' };
 
 async function detail(root, id) {
   const [p, results] = await Promise.all([api('/projects/' + encodeURIComponent(id)), api('/v1/decisions?project_id=' + encodeURIComponent(id))]);
-  const signals = p.relations.filter((r) => r.tier !== 'rejected' && r.event.review_status !== 'rejected').slice(0, 15);
+  const signals = p.relations.filter((r) => r.tier !== 'rejected' && r.event.review_status !== 'rejected');
   mount(root, html`<div class="page-head"><div><a href="#/project-home" class="small">← 全部项目</a><h1>${p.name}</h1>
     <p>${p.code} · ${country(p.country)} · ${industry(p.industry)} · ${STATUS[p.status]} ${dataBadge(p.data_status)}</p></div>
     <div class="right">${can('analyst') ? html`<a class="btn" href="#/projects?id=${p.id}">编辑台账</a><a class="btn primary" href="#/assess?project_id=${p.id}">发起研判</a>` : ''}</div></div>
-    <section class="card flat"><div class="section-head"><h2>研判记录</h2></div>${decisionList(results)}</section>
+    <section class="card flat"><div class="section-head"><h2>研判记录</h2></div>${listPreview(results, decisionList)}</section>
     <div class="assessment-columns">
       <section class="card flat"><div class="section-head"><h2>项目依赖</h2></div>
         ${p.dependencies.length ? html`<ul class="plain">${p.dependencies.map((d) => html`<li>${zh('dependency_kinds', d.kind)} · ${d.name}</li>`)}</ul>`
           : html`<p class="muted">尚未登记依赖，系统只能按有限资料做匹配。</p>`}
         ${p.location ? html`<p class="muted small">位置：${p.location}</p>` : ''}</section>
       <section class="card flat"><div class="section-head"><h2>事件线索</h2><span class="muted">点开查看出处</span></div>
-        ${signals.length ? html`<div class="list">${signals.map((r) => html`
-          <article class="item"><div class="meta">${tierBadge(r.tier)} ${fmtDate(r.event.event_date)}</div><a href="#/events?id=${r.event.id}">${r.event.title}</a></article>`)}</div>`
+        ${signals.length ? listPreview(signals, (items) => html`<div class="list">${items.map((r) => html`
+          <article class="item"><div class="meta">${tierBadge(r.tier)} ${fmtDate(r.event.event_date)}</div><a href="#/events?id=${r.event.id}">${r.event.title}</a></article>`)}</div>`, { size: 5 })
           : html`<p class="muted">暂无采集匹配记录。</p>`}</section>
     </div>`);
 }

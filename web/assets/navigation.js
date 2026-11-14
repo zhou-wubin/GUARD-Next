@@ -13,8 +13,6 @@ const modules = [
   { key: 'radar', label: '机会雷达', name: 'Radar', icon: 'M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5M12 12l8-8M12 12h.01',
     links: [{ route: 'radar', label: '机会总览' }, { route: 'radar-matches', label: '项目匹配' },
       { route: 'radar-procurement', label: '招标采购' }, { route: 'radar-deadlines', label: '截止日历' }] },
-  { key: 'ask', label: '智能问答', name: 'Ask', icon: 'M20 4H4v13h5l3 4 3-4h5zM9 9a3 3 0 0 1 6 0c0 2-3 2-3 4m0 2h.01',
-    links: [{ route: 'ask', label: '对话' }] },
   { key: 'admin', label: '管理工作台', name: 'Console', icon: 'M4 5h16v12H4zM8 21h8M12 17v4M8 9h.01M12 9h4M8 13h.01M12 13h4',
     minimum: 'operator', base: '/admin/', links: [
       { route: 'overview', label: '运行概览' }, { route: 'sources', label: '数据运营' },
@@ -43,7 +41,6 @@ const sectionIcons = {
   'atlas-sources': 'M5 19h.01M5 12a7 7 0 0 1 7 7M5 5a14 14 0 0 1 14 14',
   'radar-procurement': 'M6 3h9l3 3v15H6zM9 10h6m-6 4h6m-6 4h4',
   'radar-deadlines': 'M4 6h16v14H4zM8 3v5m8-5v5M4 10h16',
-  ask: 'M20 4H4v13h5l3 4 3-4h5zM9 10h6',
   overview: 'M4 4h6v7H4zM14 4h6v4h-6zM4 15h6v5H4zM14 12h6v8h-6z',
   sources: 'M5 19h.01M5 12a7 7 0 0 1 7 7M5 5a14 14 0 0 1 14 14',
   rules: 'M6 4v16m6-16v16m6-16v16M3 9h6m0 6h6m0-7h6',
@@ -51,6 +48,7 @@ const sectionIcons = {
   push: 'M12 11a3 3 0 1 0 0-6a3 3 0 0 0 0 6ZM5 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2',
 };
 let counts = {};
+const narrow = window.matchMedia('(max-width: 760px)');
 
 export function setNavigationCounts(values) {
   counts = { ...counts, ...values };
@@ -61,14 +59,14 @@ export function setNavigationCounts(values) {
   });
 }
 
-function primaryLink(item, active, mobile = false) {
+function primaryLink(item, active) {
   const href = item.base || '/#/' + item.links[0].route;
   return html`<a class="module-link ${active ? 'active' : ''}" href="${href}" title="${item.label}"
     data-section="${item.key}" aria-current="${active ? 'location' : 'false'}">
     <span class="module-icon"><svg viewBox="0 0 24 24" aria-hidden="true">
       ${item.circle ? html`<circle cx="12" cy="12" r="9"/>` : ''}<path d="${item.icon}"/>
     </svg></span>
-    ${mobile ? html`<span>${item.label}</span>` : html`<strong>${item.name}</strong><span>${item.label}</span>`}
+    <span class="module-label"><strong>${item.label}</strong><span>${item.name}</span></span>
   </a>`;
 }
 
@@ -86,35 +84,64 @@ function childLinks(item, selected, current) {
 
 export function updateNavigation(route, adminSection) {
   const selected = adminSection || alias[route] || route;
-  const active = modules.find((item) => item.links.some((link) => link.route === selected)) || watch;
-  const groups = [active];
+  const isAsk = selected === 'ask';
+  const active = isAsk ? null : modules.find((item) => item.links.some((link) => link.route === selected)) || watch;
+  const groups = isAsk ? [] : [active];
   if (active === watch) groups.push({ caption: 'Data · 数据', links: dataLinks });
   const items = modules.filter((item) => !item.minimum || can(item.minimum));
   const primary = document.getElementById('moduleNavigation');
-  const mobile = document.getElementById('mobileModules');
+  const picker = document.getElementById('modulePicker');
+  const primaryModules = document.getElementById('primaryModules');
   const secondary = document.getElementById('mobileSections');
   const context = document.getElementById('moduleContext');
   const brand = document.getElementById('railModuleContext');
-  context.textContent = 'Guard ' + active.name;
+  document.body.classList.toggle('ask-page', isAsk);
+  context.textContent = active?.label || '';
+  function placeModules() {
+    const topbar = narrow.matches || document.body.classList.contains('ask-page');
+    const target = topbar ? picker : primary.parentElement;
+    const focused = document.activeElement;
+    const moved = primaryModules.parentElement !== target;
+    if (moved) target.append(primaryModules);
+    picker.hidden = !topbar;
+    picker.open = false;
+    if (topbar && primaryModules.contains(focused)) picker.querySelector('summary').focus();
+    if (!topbar && moved && focused === picker.querySelector('summary')) {
+      (primaryModules.querySelector('a.active') || primaryModules.querySelector('a'))?.focus();
+    }
+  }
+  placeModules();
+  if (!picker.dataset.bound) {
+    picker.dataset.bound = 'true';
+    narrow.addEventListener('change', placeModules);
+    document.addEventListener('click', (event) => {
+      if (picker.open && (!picker.contains(event.target) || event.target.closest('#primaryModules a'))) picker.open = false;
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && picker.open) {
+        picker.open = false;
+        picker.querySelector('summary').focus();
+      }
+    });
+  }
 
   // Reuse the links when filters or a detail page change within the same section.
   const key = [active?.key, selected, route === selected, ...items.map((item) => item.key)].join(':');
   if (primary.dataset.navigation === key) return;
   primary.dataset.navigation = key;
-  brand.hidden = false;
-  mount(brand, html`<span>${active.name}</span><strong>${active.label}</strong>`);
+  brand.hidden = isAsk;
+  if (active) mount(brand, html`<span>${active.name}</span><strong>${active.label}</strong>`);
   const focused = document.activeElement;
-  const containers = [primary, mobile, secondary];
+  const containers = [primary, secondary, primaryModules];
   const focusContainer = containers.find((element) => element.contains(focused));
   const focusedHref = focused?.getAttribute('href');
   mount(primary, html`<div class="section-groups">${groups.map((group) => html`
     <div class="section-list" role="group" aria-label="${group.caption || group.label}">
       ${group.caption ? html`<span class="section-caption">${group.caption}</span>` : ''}${childLinks(group, selected, route)}
-    </div>`)}</div>
-    <div class="module-list" role="group" aria-label="切换模块">${items.map((item) => primaryLink(item, item === active))}</div>`);
-  mount(mobile, html`${items.map((item) => primaryLink(item, item === active, true))}`);
-  secondary.hidden = false;
-  secondary.dataset.module = active.key;
+    </div>`)}</div>`);
+  mount(primaryModules, html`${items.map((item) => primaryLink(item, item === active))}`);
+  secondary.hidden = isAsk;
+  secondary.dataset.module = active?.key || '';
   mount(secondary, html`${groups.map((group) => childLinks(group, selected, route))}`);
   const currentMobile = secondary.querySelector('.active');
   if (currentMobile) secondary.scrollLeft = Math.max(0, currentMobile.offsetLeft - secondary.offsetLeft - 16);

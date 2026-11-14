@@ -1,7 +1,10 @@
 from datetime import date
 from typing import Literal
+from urllib.parse import parse_qsl
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+
+from .pipeline.fetchers import NEWSDATA_URL
 
 
 class DependencyIn(BaseModel):
@@ -77,7 +80,7 @@ class ReasonIn(BaseModel):
 
 class SourceIn(BaseModel):
     name: str = Field(min_length=1)
-    kind: Literal["rss", "html", "gdelt", "worldbank"] = "rss"
+    kind: Literal["rss", "html", "gdelt", "worldbank", "newsdata"] = "rss"
     url: str = ""
     query: str = ""
     language: str = "en"
@@ -88,6 +91,15 @@ class SourceIn(BaseModel):
     fetch_full_text: bool = True
     enabled: bool = True
     interval_min: int = Field(default=60, ge=5)
+
+    @model_validator(mode="after")
+    def validate_newsdata(self):
+        if self.kind == "newsdata":
+            if self.url not in ("", NEWSDATA_URL):
+                raise ValueError("NewsData.io 请使用官方 Latest News 接口或留空")
+            if any(key.casefold() == "apikey" for key, _ in parse_qsl(self.query)):
+                raise ValueError("NewsData.io 密钥请通过服务环境变量配置")
+        return self
 
 
 class FollowIn(BaseModel):

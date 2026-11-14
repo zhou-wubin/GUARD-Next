@@ -196,10 +196,16 @@ function showModule(module) {
 }
 
 let renderSeq = 0;
+let previousRoute;
 export async function render() {
   const { name, params } = parseHash();
   const [title, loader, module = document.body.classList.contains('admin') ? 'Console' : 'Watch'] = ROUTES[name];
   const seq = ++renderSeq;
+  const currentRoute = { name, page: params.page, list: params.list };
+  if (previousRoute && (previousRoute.name !== name || previousRoute.page !== params.page || previousRoute.list !== params.list)) {
+    window.scrollTo(0, 0);
+  }
+  previousRoute = currentRoute;
   if (!drawer().hidden) { drawer().hidden = true; backdrop().hidden = true; } // 换页时收起抽屉
   document.getElementById('crumb').textContent = title;
   showModule(module);

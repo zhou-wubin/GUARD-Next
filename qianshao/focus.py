@@ -12,6 +12,8 @@
 from . import taxonomy as tx
 
 FOCUS_COUNTRIES = ("AGO", "COG", "COD", "GHA", "CIV", "KEN", "MAR", "MOZ", "ZAF", "NGA", "TZA", "ZMB")
+NEWS_COUNTRY_CODES = dict(zip(FOCUS_COUNTRIES, ("ao", "cg", "cd", "gh", "ci", "ke", "ma", "mz", "za", "ng", "tz", "zm"),
+                              strict=True))
 FOCUS_INDUSTRIES = {
     "mining": "矿业",
     "automotive": "汽车及零部件",

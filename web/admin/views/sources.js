@@ -7,11 +7,11 @@ function sourceForm(s = {}) {
       <label class="field"><span>名称</span><input name="name" required value="${s.name || ''}" /></label>
       <label class="field"><span>类型</span><select name="kind">${options(m.source_kinds, s.kind || 'rss')}</select></label>
     </div>
-    <label class="field"><span>地址</span><input name="url" value="${s.url || ''}" placeholder="RSS / 列表页地址；GDELT、世界银行可留空" /></label>
+    <label class="field"><span>地址</span><input name="url" value="${s.url || ''}" placeholder="RSS / 列表页地址；GDELT、世界银行、NewsData.io 可留空" /></label>
     <label class="field"><span>检索式 / 附加参数</span><input name="query" value="${s.query || ''}" placeholder='(Chinese OR China) mine Zambia' />
-      <span class="hint">GDELT：检索式。世界银行采购：附加查询参数，如 notice_type_exact=Invitation for Bids^Request for Expression of Interest；多个参数用 & 连接，只保留非洲国家。</span></label>
+      <span class="hint">GDELT 填检索式。世界银行和 NewsData.io 填查询参数，如 country=ke,ng&amp;category=business。密钥从服务环境读取。</span></label>
     <div class="row-3">
-      <label class="field"><span>语言</span><select name="language">${options({ en: '英文', fr: '法文', zh: '中文', pt: '葡萄牙文', ar: '阿拉伯文' }, s.language || 'en')}</select></label>
+      <label class="field"><span>语言</span><select name="language">${options({ en: '英文', fr: '法文', zh: '中文', pt: '葡萄牙文', ar: '阿拉伯文', multi: '多语' }, s.language || 'en')}</select></label>
       <label class="field"><span>可信度</span><select name="credibility">${options(m.credibility, s.credibility || 'mainstream')}</select></label>
       <label class="field"><span>默认国家</span><select name="country_hint">${options(m.countries, s.country_hint || '', { blank: '无（泛非媒体）' })}</select></label>
     </div>
@@ -84,15 +84,16 @@ export async function render(root) {
     <div class="card flat" style="padding:0"><div class="table-wrap"><table>
       <thead><tr><th>信源</th><th>类型</th><th>语言 / 国家</th><th>可信度</th><th>间隔</th><th>上次采集</th><th></th></tr></thead>
       <tbody>${sources.map((s) => html`<tr>
-        <td><div class="title">${s.name}</div><div class="small muted" style="word-break:break-all">${s.kind === 'gdelt' ? s.query : s.kind === 'worldbank' ? `${s.url} · ${s.query}` : s.url}</div></td>
+        <td><div class="title">${s.name}</div><div class="small muted" style="word-break:break-all">${[s.url, s.query].filter(Boolean).join(' · ')}</div></td>
         <td>${m.source_kinds[s.kind]}</td>
-        <td>${s.language}${s.country_hint ? ' · ' + country(s.country_hint) : ''}</td>
+        <td>${s.language === 'multi' ? '多语' : s.language}${s.country_hint ? ' · ' + country(s.country_hint) : ''}</td>
         <td>${m.credibility[s.credibility]}</td>
         <td class="num">${s.interval_min}′</td>
         <td><span class="status-dot ${s.enabled ? s.last_status : ''}"></span>${s.enabled ? (s.last_fetched_at ? fmtDate(s.last_fetched_at, true) : '未采集') : '已停用'}
           ${s.last_status === 'ok' ? html`<div class="small muted">${s.last_count} 条</div>` : ''}
           ${s.last_status === 'error' ? html`<div class="small" style="color:var(--red)">${s.last_error.slice(0, 120)}</div>` : ''}</td>
         <td style="white-space:nowrap"><button class="btn sm" type="button" data-test="${s.id}">测试</button>
+          <a class="btn sm ghost" href="#/articles?source_id=${s.id}">文章</a>
           <button class="btn sm ghost" type="button" data-edit="${s.id}">编辑</button></td></tr>`)}</tbody></table></div></div>`);
   root.querySelector('#newBtn').addEventListener('click', () => openForm(null, root));
   root.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => openForm(sources.find((s) => String(s.id) === b.dataset.edit), root)));
