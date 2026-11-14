@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark light" />
+  <title>GUARD · 项目巡检</title>
+  <script>try { var t = localStorage.getItem('guard-next-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23081522'/%3E%3Cpath d='M23 10.5A9 9 0 1 0 25 17h-8' fill='none' stroke='%2351dfcb' stroke-width='3.2'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/assets/styles.css" />
+  <link rel="stylesheet" href="/assets/navigation.css" />
+  <link rel="stylesheet" href="/assets/workspace.css" />
+</head>
+<body class="next">
+<div class="app">
+  <aside class="sidebar">
+    <div class="module-brand"><a class="wordmark" href="/" aria-label="GUARD，返回项目巡检"><svg viewBox="4.74 4.9 22.56 22.6" aria-hidden="true"><path d="M23 10.5A9 9 0 1 0 25 17h-8"/></svg><span aria-hidden="true">UARD</span></a><div class="module-brand-context" id="railModuleContext" hidden></div></div>
+    <nav class="module-navigation" id="moduleNavigation" aria-label="主导航"></nav>
+  </aside>
+  <main class="main">
+    <header class="topbar">
+      <div class="context"><span id="moduleContext"></span><span class="slash" aria-hidden="true">/</span><span id="crumb"></span></div>
+      <form class="search" id="searchForm" role="search"><input id="globalSearch" aria-label="搜索事件" placeholder="搜索事件标题或摘要" /></form>
+      <div class="next-tools">
+        <div id="account"></div>
+      </div>
+    </header>
+    <nav class="mobile-sections" id="mobileSections" aria-label="当前模块子菜单" hidden></nav>
+    <div class="page" id="view" aria-live="polite"></div>
+  </main>
+</div>
+<nav class="mobile-nav mobile-modules" id="mobileModules" aria-label="主导航"></nav>
+<div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" hidden></aside>
+<div class="toast" id="toast" role="status" hidden></div>
+<script type="module" src="/assets/app.js"></script>
+</body>
+</html>

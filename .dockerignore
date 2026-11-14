@@ -1,0 +1,15 @@
+# 镜像只需要 pyproject.toml、README.md、qianshao/、web/；其余不进构建上下文，尤其是数据库和密钥
+.venv/
+.git/
+.claude/
+.pytest_cache/
+**/__pycache__/
+*.pyc
+.env
+deploy/.env
+data/
+marketing/
+docs/
+tests/
+dist/
+*.tar.gz

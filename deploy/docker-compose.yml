@@ -1,0 +1,61 @@
+# 本机开发建议用 start-local.sh。容器配置保留作单组织试点的起点。
+# 先从项目根目录复制 deploy/.env.example 到 deploy/.env 并填写管理员密码。
+# docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --build
+name: guard-next
+
+x-build: &build
+  context: ..
+  dockerfile: deploy/Dockerfile
+  args: { PIP_INDEX_URL: "${PIP_INDEX_URL:-https://pypi.org/simple}" }
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "20m", max-file: "5" }
+
+services:
+  web:
+    build: *build
+    image: guard-next:local
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - qsdata:/app/data
+    ports:
+      - "127.0.0.1:${QS_PORT:-8765}:8000"
+    logging: *logging
+
+  # 采集进程，和 web 共用同一个 SQLite 数据卷；等 web 建好表再启动
+  worker:
+    build: *build
+    image: guard-next:local
+    profiles: ["worker"]
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - qsdata:/app/data
+    command: ["qianshao", "worker"]
+    healthcheck: { disable: true }
+    depends_on:
+      web: { condition: service_healthy }
+    logging: *logging
+
+  # HTTPS 反向代理，自动申请和续期证书。需要域名已解析到本机、80/443 端口已放行
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["https"]
+    restart: unless-stopped
+    environment:
+      QS_DOMAIN: "${QS_DOMAIN:-}"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [web]
+    logging: *logging
+
+volumes:
+  qsdata:
+  caddy_data:
+  caddy_config:

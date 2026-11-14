@@ -1,0 +1,47 @@
+import { api, fmtDate, html, mount } from '../admin.js';
+
+const STATUS = { ok: '成功', partial: '部分失败', error: '失败', running: '运行中' };
+
+export async function render(root) {
+  const o = await api('/admin/overview');
+  const llm = o.llm;
+  mount(root, html`
+    <div class="page-head"><div><h1>概览</h1><p>采集、打标、推送的运行状态。数字按服务器所在时区的今天统计。</p></div>
+      <div class="right"><a class="btn primary" href="#/tasks">去采集与任务</a></div></div>
+
+    ${o.worker.stale ? html`<div class="rule-note"><b>定时采集没有在跑：</b>${o.worker.last_scheduled_run
+      ? `最近一次定时采集在 ${fmtDate(o.worker.last_scheduled_run, true)}，已超过 2 小时。`
+      : '还没有任何定时采集记录。'}请确认服务器上的 worker 进程（qianshao worker）在运行。</div>` : ''}
+    ${o.sources.error ? html`<div class="rule-note"><b>${o.sources.error} 个信源最近一次采集失败，</b><a href="#/sources">去信源管理查看原因</a>。</div>` : ''}
+
+    <div class="kpis">
+      <div class="kpi brand"><span>启用信源</span><b>${o.sources.enabled}</b><small>共 ${o.sources.total} 个 · 异常 ${o.sources.error} 个</small></div>
+      <div class="kpi"><span>今日新文章</span><b>${o.today.articles}</b><small>其中判为相关 ${o.today.relevant} 篇</small></div>
+      <div class="kpi blue"><span>今日新事件</span><b>${o.today.events}</b><small>新提醒 ${o.today.alerts} 条</small></div>
+      <div class="kpi amber"><span>今日大模型调用</span><b>${llm.calls}</b><small>${llm.enabled ? `${llm.provider === 'deepseek' ? 'DeepSeek' : 'Claude'} · 约 $${llm.cost_usd}${llm.daily_limit ? ` · 上限 ${llm.daily_limit}` : ''}` : '未开启，只用规则打标'}</small></div>
+    </div>
+
+    <div class="grid-2">
+      <section class="card"><div class="section-head"><h2>当前任务</h2></div>
+        ${o.job.running ? html`<p><span class="status-dot running"></span>「${o.job.running}」运行中，开始于 ${fmtDate(o.job.started_at, true)}</p>`
+          : html`<p class="muted">没有正在运行的任务。</p>`}
+        ${o.job.last ? html`<p class="small muted" style="margin-top:6px">上一个：「${o.job.last.name}」${o.job.last.ok ? '完成' : `失败：${o.job.last.error}`} · ${fmtDate(o.job.last.finished_at, true)}</p>` : ''}
+      </section>
+      <section class="card"><div class="section-head"><h2>推送渠道</h2></div>
+        ${o.push.configured ? html`<p>已配置 Webhook，推送级别：${o.push.kinds.map((k) => ({ strong: '强提醒', watch: '关注', opportunity: '机会匹配', weak: '弱提醒' })[k]).join('、')}</p>`
+          : html`<p class="muted">还没有配置 Webhook，提醒只进消息中心。<a href="#/push">去配置</a></p>`}
+      </section>
+    </div>
+
+    <section>
+      <div class="section-head"><h2>最近采集</h2><span class="muted">完整记录在「采集与任务」</span></div>
+      ${o.last_runs.length ? html`<div class="card flat" style="padding:0"><div class="table-wrap"><table>
+        <thead><tr><th>开始</th><th>触发</th><th>状态</th><th>新文章</th><th>相关</th><th>新事件</th><th>新告警</th><th>大模型</th></tr></thead>
+        <tbody>${o.last_runs.map((r) => html`<tr>
+          <td class="mono small">${fmtDate(r.started_at, true)}</td><td>${r.trigger === 'schedule' ? '定时' : '手动'}</td>
+          <td><span class="status-dot ${r.status === 'ok' ? 'ok' : r.status === 'running' ? 'running' : 'error'}"></span>${STATUS[r.status]}</td>
+          <td class="num">${r.new_articles}</td><td class="num">${r.relevant}</td><td class="num">${r.new_events}</td>
+          <td class="num">${r.new_alerts}</td><td class="num">${r.llm_calls}</td></tr>`)}</tbody></table></div></div>`
+        : html`<div class="card flat"><p class="muted">还没有采集记录。</p></div>`}
+    </section>`);
+}

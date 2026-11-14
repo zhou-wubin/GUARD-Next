@@ -1,0 +1,5 @@
+# 域名取自 deploy/.env 的 QS_DOMAIN；Caddy 会自动申请 Let's Encrypt 证书并把 http 跳转到 https
+{$QS_DOMAIN} {
+	encode gzip
+	reverse_proxy web:8000
+}

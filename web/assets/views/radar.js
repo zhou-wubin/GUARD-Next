@@ -1,0 +1,134 @@
+// Guard Radar 机会雷达：招标、政策利好、资金合作等机会信号，按与在管项目的匹配度排序。
+// 匹配只说明「值得看」，机会是否成立仍要人去核实（接近 ≠ 证据）。默认看全部国家。
+import { api, badge, country, dataBadge, empty, fmtDate, html, industry, mount, navigate, options, raw, state, zh } from '../app.js';
+
+const WINDOWS = { 30: '近 30 天', 90: '近 90 天', 365: '近一年' };
+const MATCH = { high: ['高匹配', 'brand'], medium: ['可关注', 'blue'], low: ['拓展线索', ''] };
+
+function deadline(d) {
+  if (!d.deadline) return '';
+  if (d.days_left < 0) return badge(`已于 ${d.deadline} 截止`);
+  return badge(`截止 ${d.deadline} · 剩 ${d.days_left} 天`, d.days_left <= 14 ? 'amber' : 'brand');
+}
+
+// 机会要素：发起方、金额、阶段、截止日期；报道没写的就不显示
+function facts(d) {
+  const rows = [['发起方', d.issuer], ['金额', d.amount], ['阶段', d.stage && zh('opportunity_stages', d.stage)]].filter(([, v]) => v);
+  if (!rows.length && !d.deadline) return html`<div class="small muted">报道里没写发起方、金额和截止日期，需要人工补充。</div>`;
+  return html`<div class="opp-facts">${rows.map(([k, v]) => html`<span><span class="muted">${k}</span> ${v}</span>`)}${deadline(d)}</div>`;
+}
+
+function card(e) {
+  const [label, variant] = MATCH[e.match.level];
+  return html`<article class="item ${e.match.level === 'high' ? 'opp' : ''}">
+    <div class="meta">${badge(label, variant)}${badge(zh('opportunity_types', e.opportunity_type) || '机会信号', 'opp')}
+      ${e.focus_industry ? badge(state.meta.focus?.industries[e.focus_industry] || '') : ''}
+      <span>${(e.countries?.length ? e.countries : [e.country]).map(country).join('、')} · ${industry(e.industry)} · ${fmtDate(e.event_date)}</span>
+      ${dataBadge(e.data_status)}</div>
+    <h3 class="item-title"><a href="#/events?id=${e.id}">${e.title}</a></h3>
+    ${facts(e.detail)}
+    ${e.summary ? html`<p class="small muted clamp-2">${e.summary}</p>` : ''}
+    <div class="small"><span class="muted">匹配理由：</span>${e.match.reasons.join('；')}</div>
+    ${e.match.signals.length ? html`<div class="badges">${e.match.signals.map((s) => badge(s))}</div>` : ''}
+    <div class="actions"><a class="btn sm" href="#/events?id=${e.id}">查看原文与证据</a>
+      <a class="btn sm" href="#/atlas?c=${e.country}">${country(e.country)}国别洞察</a></div>
+  </article>`;
+}
+
+function barList(rows) {
+  if (!rows.length) return html`<p class="muted small">没有数据。</p>`;
+  const max = Math.max(1, ...rows.map(([, n]) => n));
+  return html`<ul class="bar-list">${rows.map(([label, n]) => html`<li><span class="label">${label}</span>
+    <span class="track"><span class="bar opp" style="width:${Math.max(2, (n / max) * 100)}%"></span></span><span class="n">${n}</span></li>`)}</ul>`;
+}
+
+const VIEWS = {
+  radar: ['机会雷达', '招标、政策利好、资金合作等机会信号，按与在管项目的匹配度排序。'],
+  'radar-matches': ['项目匹配', '查看与在管项目同国或同行业的机会线索。'],
+  'radar-procurement': ['招标采购', '查看已采集的招标、征集、采购公告和授标线索，参与前请核对原公告。'],
+  'radar-deadlines': ['截止日历', '按截止日查看仍在期限内、且有明确截止日期的公告。'],
+};
+
+function deadlineGroups(items) {
+  const groups = Map.groupBy ? Map.groupBy(items, (e) => e.detail.deadline) : items.reduce((map, event) => {
+    const date = event.detail.deadline;
+    if (!map.has(date)) map.set(date, []);
+    map.get(date).push(event);
+    return map;
+  }, new Map());
+  return [...groups].map(([date, rows]) => html`<section class="radar-deadline-group">
+    <div class="section-head"><h3><time datetime="${date}">${fmtDate(date)}</time></h3><span class="muted">${rows.length} 条</span></div>
+    <div class="list">${rows.map(card)}</div></section>`);
+}
+
+export async function render(root, params) {
+  const route = root.dataset.route;
+  const matching = route === 'radar-matches';
+  const deadlines = route === 'radar-deadlines';
+  const procurement = route === 'radar-procurement';
+  const [title, description] = VIEWS[route];
+  const days = Object.hasOwn(WINDOWS, params.days) ? params.days : deadlines ? '365' : '90';
+  const scope = params.scope === 'focus' ? 'focus' : 'all';
+  const query = new URLSearchParams({ days, scope });
+  if (procurement || deadlines) query.set('view', procurement ? 'procurement' : 'deadlines');
+  ['country', 'industry', 'type', 'stage'].forEach((k) => params[k] && query.set(k, params[k]));
+  if (matching || params.mine === '1') query.set('mine', 'true');
+  const d = await api('/radar?' + query);
+  const t = matching ? {
+    all: d.items.length,
+    shown: d.items.length,
+    high: d.items.filter((e) => e.match.level === 'high').length,
+    medium: d.items.filter((e) => e.match.level === 'medium').length,
+    countries: d.by_country.length,
+    open_deadlines: d.items.filter((e) => e.detail.days_left != null && e.detail.days_left >= 0).length,
+    due_soon: d.items.filter((e) => e.detail.days_left != null && e.detail.days_left >= 0 && e.detail.days_left <= 30).length,
+    with_amount: d.items.filter((e) => e.detail.amount).length,
+  } : d.totals;
+  const focusOnly = d.scope === 'focus';
+  const m = state.meta;
+  const filtered = t.shown !== t.all;
+
+  mount(root, html`
+    <div class="page-head"><div><h1>${title}</h1><p>${description}
+        ${params.country ? '当前国家：' + country(params.country) + '。' : focusOnly ? '当前筛选湖南重点国。' : '当前看全部 54 国。'}</p></div></div>
+    <div class="kpis">
+      <div class="kpi opp"><span>${matching ? '匹配机会' : '机会信号'}</span><b>${t.all}</b><small>${WINDOWS[days]}，覆盖 ${t.countries} 国${matching ? '' : ` · 拓展线索 ${t.all - t.high - t.medium} 条`}</small></div>
+      <div class="kpi brand"><span>高匹配</span><b>${t.high}</b><small>同国同行业有在管项目</small></div>
+      <div class="kpi blue"><span>可关注</span><b>${t.medium}</b><small>同国或同行业有在管项目</small></div>
+      <div class="kpi ${t.due_soon ? 'amber' : ''}"><span>30 天内截止</span><b>${t.due_soon}</b><small>有明确截止日期的 ${t.open_deadlines} 条 · 写明金额的 ${t.with_amount} 条</small></div>
+    </div>
+    <div class="card flat"><form class="filters" id="filters">
+      <select name="days" aria-label="公告时间范围">${options(WINDOWS, days)}</select>
+      <select name="country" aria-label="国家">${options(m.countries, params.country, { blank: '全部国家' })}</select>
+      <select name="industry" aria-label="行业">${options(m.industries, params.industry, { blank: '全部行业' })}</select>
+      <select name="type" aria-label="机会类型">${options(m.opportunity_types, params.type, { blank: '全部机会类型' })}</select>
+      <select name="stage" aria-label="阶段">${options(m.opportunity_stages, params.stage, { blank: '全部阶段' })}</select>
+      <label class="inline-check"><input type="checkbox" name="focus" value="1" ${focusOnly ? raw('checked') : ''} ${params.country ? raw('disabled') : ''} />只看湖南重点国</label>
+      ${!matching ? html`<label class="inline-check"><input type="checkbox" name="mine" value="1" ${params.mine === '1' ? raw('checked') : ''} />只看与我相关</label>` : ''}
+    </form></div>
+    <div class="info-note">${d.rule}</div>
+
+    <div class="radar-layout">
+      <section>
+        <div class="section-head"><h2>${matching ? `匹配机会 ${t.shown} 条` : `共 ${t.shown} 条`}</h2>
+          <span class="muted">${deadlines ? '按公告截止日排序' : '高匹配在前；同级先看快截止的'}</span></div>
+        ${d.items.length ? deadlines ? deadlineGroups(d.items) : html`<div class="list">${d.items.map(card)}</div>`
+        : html`<div class="card flat">${empty(deadlines ? '暂无有明确截止日期的有效公告' : '没有符合条件的机会信号',
+          deadlines || filtered ? '可以扩大公告时间范围或调整国家筛选。' : '可以调整范围，或在管理工作台补充招标和投资新闻信源。')}</div>`}
+      </section>
+      <aside class="radar-side">
+        <section class="card viz-root"><div class="section-head"><h2>按国家</h2></div>
+          ${barList(d.by_country.map(([iso, n]) => [country(iso), n]))}</section>
+        <section class="card viz-root"><div class="section-head"><h2>按类型</h2></div>
+          ${barList(d.by_type.map(([k, n]) => [zh('opportunity_types', k) === 'other' ? '其他' : zh('opportunity_types', k), n]))}</section>
+        <section class="card viz-root"><div class="section-head"><h2>按阶段</h2></div>
+          ${barList(d.by_stage.map(([k, n]) => [k === 'unknown' ? '报道未写明' : zh('opportunity_stages', k), n]))}</section>
+      </aside>
+    </div>`);
+
+  const form = root.querySelector('#filters');
+  form.addEventListener('change', () => {
+    const next = Object.fromEntries([...new FormData(form)].filter(([k, v]) => v && k !== 'focus'));
+    navigate(route, form.elements.focus.checked && !next.country ? { ...next, scope: 'focus' } : next);
+  });
+}
