@@ -15,7 +15,10 @@ export async function api(path, opts = {}) {
   if (!res.ok) {
     let detail = null;
     try { detail = (await res.json()).detail; } catch { /* 非 JSON */ }
-    const msg = typeof detail === 'string' ? detail : detail?.message || (Array.isArray(detail) ? '提交的内容不完整' : res.statusText);
+    // 校验错误是数组，把第一条的字段和原因显示出来，别一律写成"提交的内容不完整"
+    const first = Array.isArray(detail) ? detail[0] : null;
+    const msg = typeof detail === 'string' ? detail
+      : detail?.message || (first?.msg ? `${first.msg}${first.loc ? `（${first.loc.join('.')}）` : ''}` : '提交的内容不完整')
     const err = new Error(msg);
     err.detail = detail; err.status = res.status;
     throw err;

@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from .. import taxonomy as tx
 from ..db import get_session
 from ..models import KnowledgeClause, User
-from ..services import ask_chat, audit, auth, knowledge
+from ..services import ask_chat, audit, auth, knowledge, review
 from .deps import current_user, require
 
 router = APIRouter(tags=["Guard Ask 知识库"])
@@ -52,6 +52,11 @@ class QuestionIn(BaseModel):
     web_query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=75)] | None = None
 
 
+class ReviewIn(BaseModel):
+    next_review_at: date | None = None
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] = ""
+
+
 class ChatContext(BaseModel):
     country: Country | None = None
     topic: Topic | Literal["profile"] | None = None
@@ -88,6 +93,66 @@ def research(body: QuestionIn, session: Session = DB, user: User = Depends(curre
 @router.get("/api/admin/knowledge", dependencies=[ADMIN])
 def clauses(session: Session = DB):
     return [knowledge.clause_out(row) for row in session.scalars(select(KnowledgeClause).order_by(KnowledgeClause.id.desc()))]
+
+
+@router.get("/api/admin/knowledge/overview", dependencies=[ADMIN])
+def overview(session: Session = DB):
+    """覆盖率看板：文档清单 + 12 国 × 4 主题的段落/卡片分布。"""
+    from sqlalchemy import func
+
+    from ..focus import FOCUS_COUNTRIES
+    from ..models import KnowledgeDocument, KnowledgeSection
+    from ..services import embeddings
+    from ..services import settings as config_store
+    from ..services.knowledge_ingest import coverage
+
+    matrix = coverage(session, [(iso, tx.COUNTRY_ZH[iso]) for iso in FOCUS_COUNTRIES])
+    documents = [{
+        "id": row.id, "country": row.country, "title": row.title, "kind": row.kind, "version": row.version,
+        "language": row.language, "pages": row.pages, "sections": row.sections, "url": row.url,
+        "published_on": row.published_on.isoformat() if row.published_on else "",
+    } for row in session.scalars(select(KnowledgeDocument).order_by(KnowledgeDocument.country, KnowledgeDocument.title))]
+    topic_rows = dict(session.execute(
+        select(KnowledgeSection.topic, func.count()).group_by(KnowledgeSection.topic)).all())
+    cfg = config_store.get_all(session)
+    provider = cfg.get("embedding_provider") or "off"
+    model = cfg.get("embedding_model") or ""
+    sections_total = session.scalar(select(func.count()).select_from(KnowledgeSection)) or 0
+    vectors = embeddings.count(session, provider, model) if provider != "off" else 0
+    return {
+        "totals": {
+            "documents": len(documents),
+            "sections": session.scalar(select(func.count()).select_from(KnowledgeSection)) or 0,
+            "chars": session.scalar(select(func.sum(KnowledgeSection.chars))) or 0,
+            "clauses": session.scalar(select(func.count()).select_from(KnowledgeClause)) or 0,
+            "statutes": sum(1 for row in documents if row["kind"] == "statute"),
+        },
+        "topics": topic_rows,
+        "embedding": {"provider": provider, "model": model, "sections": vectors, "total": sections_total},
+        "documents": documents,
+        "coverage": matrix,
+    }
+
+
+@router.get("/api/admin/knowledge/reviews", dependencies=[ADMIN])
+def reviews(session: Session = DB):
+    from ..services import settings as config_store
+
+    interval = int(config_store.get_all(session).get("review_interval_days") or 365)
+    return {"summary": review.summary(session, interval_days=interval),
+            "items": review.rows(session, interval_days=interval), "interval_days": interval}
+
+
+@router.post("/api/admin/knowledge/{document_id}/review", dependencies=[ADMIN])
+def record_review(document_id: int, body: ReviewIn, session: Session = DB, user: User = ADMIN):
+    try:
+        row = review.record(session, document_id, user=user.username, next_review_at=body.next_review_at, note=body.note)
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from None
+    audit.record(session, user, "knowledge.review", "knowledge", document_id,
+                 f"复核资料 #{document_id}" + (f"，下次 {body.next_review_at}" if body.next_review_at else ""))
+    session.commit()
+    return {"ok": True, "id": row.id, "next_review_at": row.next_review_at.isoformat() if row.next_review_at else ""}
 
 
 @router.get("/api/admin/knowledge/{clause_id}", dependencies=[ADMIN])

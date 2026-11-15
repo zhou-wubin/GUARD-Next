@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Integer, LargeBinary, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base, utcnow
@@ -354,6 +354,75 @@ class KnowledgeClause(Base):
     effective_to: Mapped[date | None] = mapped_column(Date)
     source_type: Mapped[str] = mapped_column(String(20))
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class KnowledgeDocument(Base):
+    """一份原始资料（PDF / HTML）：国别指南、税收指南、法条、公报。正文不在这里，按段落存。"""
+
+    __tablename__ = "knowledge_documents"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    country: Mapped[str] = mapped_column(String(3), index=True)
+    title: Mapped[str] = mapped_column(String(240))
+    authority: Mapped[str] = mapped_column(String(160), default="")
+    kind: Mapped[str] = mapped_column(String(24), default="guide")  # guide | tax_guide | statute | gazette | other
+    language: Mapped[str] = mapped_column(String(8), default="zh")
+    url: Mapped[str] = mapped_column(String(1200), default="")
+    version: Mapped[str] = mapped_column(String(80), default="")
+    published_on: Mapped[date | None] = mapped_column(Date)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    sha256: Mapped[str] = mapped_column(String(64), index=True, unique=True)
+    local_path: Mapped[str] = mapped_column(String(400), default="")
+    pages: Mapped[int] = mapped_column(Integer, default=0)
+    sections: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(20), default="parsed")  # parsed | failed | skipped
+    note: Mapped[str] = mapped_column(Text, default="")
+    sections_rel = relationship("KnowledgeSection", back_populates="document", cascade="all, delete-orphan")
+
+
+class KnowledgeSection(Base):
+    """从原文切出来的可检索片段，带页码，用来给回答做引用。"""
+
+    __tablename__ = "knowledge_sections"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("knowledge_documents.id", ondelete="CASCADE"), index=True)
+    country: Mapped[str] = mapped_column(String(3), index=True)
+    topic: Mapped[str] = mapped_column(String(20), index=True)  # law | tax | labor | customs
+    heading: Mapped[str] = mapped_column(String(240), default="")
+    body: Mapped[str] = mapped_column(Text)
+    page_from: Mapped[int] = mapped_column(Integer, default=0)
+    page_to: Mapped[int] = mapped_column(Integer, default=0)
+    chars: Mapped[int] = mapped_column(Integer, default=0)
+    document = relationship("KnowledgeDocument", back_populates="sections_rel")
+
+
+class KnowledgeEmbedding(Base):
+    """段落的向量。同一段可以有多家模型的结果，检索时只用当前配置的那一份。"""
+
+    __tablename__ = "knowledge_embeddings"
+    __table_args__ = (UniqueConstraint("section_id", "provider", "model"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    section_id: Mapped[int] = mapped_column(ForeignKey("knowledge_sections.id", ondelete="CASCADE"), index=True)
+    provider: Mapped[str] = mapped_column(String(20))
+    model: Mapped[str] = mapped_column(String(120))
+    dim: Mapped[int] = mapped_column(Integer)
+    vector: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class KnowledgeReview(Base):
+    """资料的复核记录。一份资料可以多次复核，取最近一次作为下次复核的依据。"""
+
+    __tablename__ = "knowledge_reviews"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("knowledge_documents.id", ondelete="CASCADE"), index=True)
+    reviewed_by: Mapped[str] = mapped_column(String(120), default="")
+    reviewed_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    next_review_at: Mapped[date | None] = mapped_column(Date)
+    note: Mapped[str] = mapped_column(Text, default="")
 
 
 class Decision(Base):

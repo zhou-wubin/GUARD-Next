@@ -34,6 +34,11 @@ class Settings(BaseSettings):
     deepseek_base_url: str = "https://api.deepseek.com"
     llm_max_chars: int = 20000
 
+    # 知识库向量检索：off 关闭；local 用本机 fastembed 模型（数据不出机器）；api 用 OpenAI 兼容接口
+    embedding_provider: str = "off"
+    embedding_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+    embedding_base_url: str = ""
+    embedding_api_key: str = Field(default="", validation_alias="EMBEDDING_API_KEY")
     webhook_url: str = ""
     webhook_format: str = "wecom"  # wecom | dingtalk | feishu | json
 

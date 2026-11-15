@@ -15,6 +15,7 @@ dependencies = [
     "lxml>=5.0",
     "cssselect>=1.2",
     "anthropic>=0.60",
+    "pypdf>=5.0",
 ]
 
 [project.optional-dependencies]

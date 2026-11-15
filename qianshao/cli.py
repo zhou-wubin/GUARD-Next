@@ -20,6 +20,42 @@ def main() -> None:
     once.add_argument("--source", type=int, action="append", help="只跑指定信源 id，可重复")
     sub.add_parser("init-db", help="建表")
     sub.add_parser("seed-knowledge", help="导入已核对的 Guard Ask 官方资料摘要")
+    ki = sub.add_parser("knowledge-ingest", help="把 PDF / HTML 资料切段导入知识库（同一份文件重复导入会跳过）")
+    ki.add_argument("sources", nargs="*", help="本地文件或 http(s) 地址")
+    ki.add_argument("--manifest", help="批量清单 JSON：source / country / kind / title / authority / url / version / published_on / language")
+    ki.add_argument("--country", help="ISO3，如 KEN")
+    ki.add_argument("--kind", default="guide", choices=["guide", "tax_guide", "statute", "gazette", "other"])
+    ki.add_argument("--title", default="")
+    ki.add_argument("--authority", default="")
+    ki.add_argument("--url", default="")
+    ki.add_argument("--version", default="")
+    ki.add_argument("--published", help="发布日期 YYYY-MM-DD")
+    ki.add_argument("--language", default="zh")
+    ki.add_argument("--dry-run", action="store_true", help="只解析、看切了多少段，不写库")
+    kr = sub.add_parser("knowledge-reclassify", help="按当前分类规则重算已有段落的主题（不重新下载）")
+    kr.add_argument("--dry-run", action="store_true", help="只统计会改动多少段，不写库")
+    kl = sub.add_parser("knowledge-lawcodex", help="从 LawCodex 法规库取劳动法 / 海关法原文入库")
+    kl.add_argument("--countries", required=True, help="逗号分隔的 ISO3，如 ZMB,TZA,GHA")
+    kl.add_argument("--topics", default="labor,customs")
+    kl.add_argument("--limit", type=int, default=3, help="每个主题取几份（优先非修订案、较新的）")
+    kl.add_argument("--dry-run", action="store_true")
+    ke = sub.add_parser("knowledge-eval", help="用一组中文问题评测检索命中率（含旧版基线对照）")
+    ke.add_argument("--file", default="qianshao/data/knowledge_eval.json")
+    ke.add_argument("--limit", type=int, default=3)
+    ke.add_argument("--provider", choices=["off", "local", "api"], help="覆盖当前向量配置，用来对比模式")
+    kem = sub.add_parser("knowledge-embed", help="给知识库段落生成向量（local 本机模型 / api 兼容接口）")
+    kem.add_argument("--provider", choices=["local", "api"])
+    kem.add_argument("--model", default="")
+    kem.add_argument("--limit", type=int, default=0, help="只处理前 N 段，0 表示全部")
+    kem.add_argument("--batch", type=int, default=64)
+    krev = sub.add_parser("knowledge-review", help="知识库复审：列出到期资料或记录一次复核")
+    krev.add_argument("--list", action="store_true", help="列出复审状态（默认行为）")
+    krev.add_argument("--document", type=int, help="资料 ID")
+    krev.add_argument("--next", help="下次复核日期 YYYY-MM-DD")
+    krev.add_argument("--note", default="")
+    krev.add_argument("--interval", type=int, help="覆盖复审间隔天数（只影响本次列出）")
+    kc = sub.add_parser("knowledge-coverage", help="按 12 个重点国列出知识库覆盖矩阵")
+    kc.add_argument("--json", action="store_true", help="输出 JSON，便于脚本处理")
     seed = sub.add_parser("seed", help="导入默认信源、核验样例和演示项目")
     seed.add_argument("--no-demo", action="store_true", help="只导入信源，不导入样例事件和演示项目")
     demo = sub.add_parser("next-demo", help="写入虚构的研判样例；空库时创建随机密码的演示管理员")
@@ -62,6 +98,20 @@ def main() -> None:
         from .seed_knowledge import seed
 
         print(f"已导入 {seed()} 条 Guard Ask 资料")
+    elif args.cmd == "knowledge-ingest":
+        _knowledge_ingest(args)
+    elif args.cmd == "knowledge-review":
+        _knowledge_review(args)
+    elif args.cmd == "knowledge-coverage":
+        _knowledge_coverage(as_json=args.json)
+    elif args.cmd == "knowledge-eval":
+        _knowledge_eval(args.file, args.limit, args.provider)
+    elif args.cmd == "knowledge-embed":
+        _knowledge_embed(args)
+    elif args.cmd == "knowledge-reclassify":
+        _knowledge_reclassify(dry_run=args.dry_run)
+    elif args.cmd == "knowledge-lawcodex":
+        _knowledge_lawcodex(args)
     elif args.cmd == "next-demo":
         from .next_demo import seed_demo
 
@@ -124,6 +174,213 @@ def main() -> None:
             if args.once:
                 break
             time.sleep(interval * 60)
+
+
+def _knowledge_ingest(args) -> None:
+    from datetime import date as _date
+    from pathlib import Path
+
+    from . import db
+    from .services import knowledge_ingest
+
+    db.init_db()
+    published = _date.fromisoformat(args.published) if args.published else None
+    with db.SessionLocal() as session:
+        if args.manifest:
+            results = knowledge_ingest.ingest_manifest(session, Path(args.manifest), dry_run=args.dry_run)
+        else:
+            if not args.sources:
+                raise SystemExit("请给出文件或地址，或用 --manifest 批量导入")
+            if not args.country:
+                raise SystemExit("单篇导入需要 --country，例如 --country KEN")
+            results = [
+                knowledge_ingest.ingest(
+                    session, source, country=args.country, kind=args.kind, title=args.title,
+                    authority=args.authority, url=args.url, version=args.version, language=args.language,
+                    published_on=published, dry_run=args.dry_run,
+                ) | {"source": source, "country": args.country}
+                for source in args.sources
+            ]
+            if not args.dry_run:
+                session.commit()
+
+    imported = skipped = failed = 0
+    for row in results:
+        label = f"{row['country']} · {Path(row['source']).name[:60]}"
+        if row["status"] == "skipped":
+            skipped += 1
+            print(f"  跳过  {label}：{row['reason']}（已有 #{row['document_id']}，{row['sections']} 段）")
+        elif row["status"] == "dry-run":
+            imported += 1
+            topics = " / ".join(f"{key} {value}" for key, value in row["topics"].items())
+            print(f"  预览  {label}：{row['pages']} 页 · {row['sections']} 段（{topics}）")
+        elif row["status"] == "parsed":
+            imported += 1
+            topics = " / ".join(f"{key} {value}" for key, value in row["topics"].items())
+            print(f"  导入  {label}：{row['pages']} 页 · {row['sections']} 段（{topics}）")
+        else:
+            failed += 1
+            print(f"  失败  {label}：{row.get('reason', '')}")
+    print(f"\n{'预览' if args.dry_run else '完成'}：新导入 {imported} 份 · 跳过 {skipped} 份 · 失败 {failed} 份")
+
+
+def _knowledge_reclassify(dry_run: bool = False) -> None:
+    from . import db
+    from .services.knowledge_ingest import reclassify
+
+    db.init_db()
+    with db.SessionLocal() as session:
+        result = reclassify(session)
+        if not dry_run:
+            session.commit()
+    print(f"{'预览' if dry_run else '完成'}：改动 {result['changed']} 段")
+    print("  之前:", result["before"])
+    print("  之后:", result["after"])
+
+
+def _knowledge_lawcodex(args) -> None:
+    from . import db
+    from .services import lawcodex
+
+    countries = [code.strip().upper() for code in args.countries.split(",") if code.strip()]
+    topics = tuple(topic.strip() for topic in args.topics.split(",") if topic.strip())
+    db.init_db()
+    with db.SessionLocal() as session:
+        rows = []
+        for iso in countries:
+            rows += lawcodex.import_country(session, iso, topics=topics, limit=args.limit, dry_run=args.dry_run)
+    imported = sum(1 for row in rows if row.get("status") == "parsed")
+    skipped = sum(1 for row in rows if row.get("status") == "skipped")
+    failed = [row for row in rows if row.get("status") not in ("parsed", "skipped")]
+    for row in rows:
+        mark = {"parsed": "导入", "skipped": "跳过"}.get(row.get("status"), "失败")
+        print(f"  {mark}  {row['country']} {row['topic']:8} {row.get('path', '')[:64]}"
+              f"{' · ' + str(row.get('sections')) + ' 段' if row.get('sections') else ''}")
+    print(f"\n{'预览' if args.dry_run else '完成'}：导入 {imported} 份 · 跳过 {skipped} 份 · 失败 {len(failed)} 份")
+
+
+def _knowledge_embed(args) -> None:
+    import time
+
+    from . import db
+    from .services import embeddings
+    from .services import settings as config_store
+
+    db.init_db()
+    with db.SessionLocal() as session:
+        cfg = config_store.get_all(session)
+        if args.provider:
+            cfg["embedding_provider"] = args.provider
+        if args.model:
+            cfg["embedding_model"] = args.model
+        provider = cfg.get("embedding_provider")
+        if provider == "off":
+            raise SystemExit("向量检索处于关闭状态，用 --provider local 或 api")
+        try:
+            embedder = embeddings.get(cfg)
+        except embeddings.Unavailable as exc:
+            raise SystemExit(str(exc)) from None
+        waiting = embeddings.pending(session, embedder.provider, embedder.model)
+        print(f"模式 {provider} · 模型 {embedder.model} · 维度 {embedder.dim} · 待处理 {waiting} 段")
+        if not waiting:
+            print("没有需要处理的段落")
+            return
+        started = time.perf_counter()
+        written = embeddings.build(session, embedder, batch=args.batch, limit=args.limit or None)
+        session.commit()
+        elapsed = time.perf_counter() - started
+        print(f"完成：写入 {written} 段，用时 {elapsed:.1f}s（{written / max(elapsed, 0.01):.0f} 段/秒）")
+
+
+def _knowledge_review(args) -> None:
+    from datetime import date as _date
+
+    from . import db
+    from .services import review as review_service
+    from .services import settings as config_store
+
+    db.init_db()
+    with db.SessionLocal() as session:
+        interval = args.interval or int(config_store.get_all(session).get("review_interval_days") or 365)
+        if args.document:
+            if not args.next:
+                raise SystemExit("记录复核要带 --next YYYY-MM-DD")
+            row = review_service.record(session, args.document, user="cli",
+                                        next_review_at=_date.fromisoformat(args.next), note=args.note)
+            session.commit()
+            print(f"已记录：资料 #{row.document_id} · 下次复核 {row.next_review_at}")
+            return
+        data = review_service.rows(session, interval_days=interval)
+        summary = review_service.summary(session, interval_days=interval)
+        counts = summary["counts"]
+        attention = [row for row in data if row["status"] in ("overdue", "due_soon")]
+        for row in attention:
+            print(f"  {row['status']:<9} {row['country']} {row['due'] or '—':<10} {row['title'][:52]}")
+        print(f"\n共 {summary['total']} 份：过期 {counts['overdue']} · 30 天内到期 {counts['due_soon']}"
+              f" · 有效 {counts['ok']} · 未安排 {counts['unplanned']}（间隔 {interval} 天）")
+
+
+def _knowledge_eval(path: str, limit: int, provider: str | None = None) -> None:
+    import json
+    from pathlib import Path
+
+    from . import db
+    from .services.knowledge_eval import evaluate
+
+    cases = json.loads(Path(path).read_text(encoding="utf-8"))
+    db.init_db()
+    from .services import settings as config_store
+
+    with db.SessionLocal() as session:
+        cfg = config_store.get_all(session)
+        if provider:
+            cfg["embedding_provider"] = provider
+        report = evaluate(session, cases, limit=limit, cfg=cfg)
+    for row in report["rows"]:
+        mark = "✓" if row["new_hit3"] else "✗"
+        fact = "" if not row.get("fact") else (" · 事实命中" if row["new_fact"] else " · 事实未命中")
+        first = (row["new"][0] if row["new"] else "（无结果）")[:40]
+        print(f"{mark} {row['country']} {first}{fact}")
+    summary = report["summary"]
+    print(f"\n命中率（{summary['cases']} 题）：新 BM25 top1 {summary['new_hit1']:.0%} · top{limit} {summary['new_hit3']:.0%}"
+          f" ｜ 旧版 top1 {summary['old_hit1']:.0%} · top{limit} {summary['old_hit3']:.0%}")
+    print(f"单题平均耗时：新 {summary['new_ms']:.0f} ms ｜ 旧 {summary['old_ms']:.0f} ms")
+    if summary["fact_cases"]:
+        print(f"事实级命中（{summary['fact_cases']} 题，答案内容里有没有那条事实）："
+              f"新 {summary['new_fact']:.0%} ｜ 旧 {summary['old_fact']:.0%}")
+
+
+def _knowledge_coverage(as_json: bool = False) -> None:
+    import json
+
+    from . import db
+    from . import taxonomy as tx
+    from .focus import FOCUS_COUNTRIES
+    from .services.knowledge_ingest import coverage
+
+    db.init_db()
+    with db.SessionLocal() as session:
+        data = coverage(session, [(iso, tx.COUNTRY_ZH[iso]) for iso in FOCUS_COUNTRIES])
+    if as_json:
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+        return
+    topics = data["topics"]
+    header = "国别        " + "".join(f"{name:>12}" for name in ("法律", "税务", "用工", "海关")) + "     文档"
+    print(header)
+    print("-" * (len(header) + 4))
+    filled = 0
+    for iso, zh in data["countries"]:
+        row = data["cells"][iso]
+        cells = []
+        for topic in topics:
+            cell = row["cells"][topic]
+            mark = "" if (cell["sections"] or cell["cards"]) else "·"
+            cells.append(f"{cell['sections']:>5}段/{cell['cards']}卡{mark}")
+            if cell["sections"] or cell["cards"]:
+                filled += 1
+        print(f"{zh:<9}{iso} " + "".join(f"{cell:>12}" for cell in cells) + f"{row['documents']:>7}")
+    print(f"\n有资料的格子：{filled} / {len(data['countries']) * len(topics)}"
+          f"（段 = 从原文切出的可检索片段，卡 = 人工整理的知识条目；· 表示空缺）")
 
 
 def _run_once(source_ids, trigger: str = "manual", *, source_kind: str | None = None) -> None:

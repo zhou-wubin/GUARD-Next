@@ -38,6 +38,13 @@ SPECS: dict[str, Spec] = {
     "webhook_format": Spec("push", "消息格式", str, ("wecom", "dingtalk", "feishu", "json")),
     "push_kinds": Spec("push", "推送哪些级别", list, ("strong", "watch", "opportunity", "weak"),
                        help="默认只推强提醒；其余级别只进消息中心"),
+    # ---------------------------------------------------------------- 知识库向量检索
+    "embedding_provider": Spec("embedding", "向量检索方式", str, ("off", "local", "api"),
+                               help="local 用本机模型，资料不出机器；api 用 OpenAI 兼容接口，会把问题与资料片段发给服务商"),
+    "embedding_model": Spec("embedding", "向量模型", str,
+                            help="local 默认 intfloat/multilingual-e5-small；api 填服务商的模型名，如 text-embedding-3-small"),
+    "embedding_base_url": Spec("embedding", "接口地址", str, help="api 方式使用，例如 https://api.deepseek.com"),
+    "embedding_api_key": Spec("embedding", "接口密钥", str, secret=True),
     # ---------------------------------------------------------------- 业务规则参数
     "freshness_days": Spec("rules", "新鲜度天数", int, minimum=1, maximum=365,
                            help="事件日期和最近新事态都超过这个天数，归为「历史背景」：不再产生提醒、不派行动（PRD 铁律 R5）"),
@@ -52,6 +59,8 @@ SPECS: dict[str, Spec] = {
     "cross_border_mechanisms": Spec("rules", "允许跨国匹配的影响机制", list, tuple(tx.MECHANISM_ZH),
                                     choice_labels=dict(tx.MECHANISM_ZH),
                                     help="勾选的机制允许别国事件连到项目（如经第三国枢纽中转的航空）；不勾的只看同国事件"),
+    "review_interval_days": Spec("rules", "知识库复审间隔（天）", int, minimum=30, maximum=1095,
+                                 help="资料没有复核记录时，按「发布日 + 这个天数」算下次复核；有过复核记录就用记录里的日期"),
     "china_safety_net": Spec("rules", "涉中资兜底", bool,
                              help="大模型认定涉中资、识别出非洲国家且不是「无关」类型时，一律判为相关，避免漏掉涉中资新闻"),
 }
@@ -65,7 +74,9 @@ def _defaults() -> dict[str, Any]:
         "webhook_url": s.webhook_url, "webhook_format": s.webhook_format, "push_kinds": ["strong"],
         "freshness_days": s.freshness_days, "cluster_window_days": 7, "cluster_threshold": 0.35,
         "cross_border_title": 0.45, "cross_border_title_with_org": 0.30, "cross_border_mechanisms": ["aviation"],
-        "china_safety_net": True,
+        "china_safety_net": True, "review_interval_days": 365,
+        "embedding_provider": s.embedding_provider, "embedding_model": s.embedding_model,
+        "embedding_base_url": s.embedding_base_url, "embedding_api_key": s.embedding_api_key,
     }
 
 

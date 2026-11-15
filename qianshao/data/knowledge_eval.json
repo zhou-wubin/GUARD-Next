@@ -1,0 +1,161 @@
+[
+  {
+    "question": "肯尼亚增值税登记门槛是多少？",
+    "country": "KEN",
+    "topic": "tax",
+    "expect": [
+      "肯尼亚"
+    ],
+    "fact": [
+      "500 万",
+      "500万",
+      "16%"
+    ]
+  },
+  {
+    "question": "在肯尼亚注册外资公司要走哪些流程？",
+    "country": "KEN",
+    "topic": "law",
+    "expect": [
+      "肯尼亚"
+    ]
+  },
+  {
+    "question": "加纳加班工资怎么计算？",
+    "country": "GHA",
+    "topic": "labor",
+    "expect": [
+      "labour",
+      "劳动",
+      "加纳"
+    ]
+  },
+  {
+    "question": "加纳增值税登记门槛是多少？",
+    "country": "GHA",
+    "topic": "tax",
+    "expect": [
+      "加纳"
+    ]
+  },
+  {
+    "question": "赞比亚解雇员工的补偿标准是多少？",
+    "country": "ZMB",
+    "topic": "labor",
+    "expect": [
+      "employment code",
+      "minimum wages",
+      "劳动",
+      "赞比亚"
+    ],
+    "fact": [
+      "twenty-five",
+      "2个月",
+      "两个月"
+    ]
+  },
+  {
+    "question": "赞比亚进口报关需要哪些手续？",
+    "country": "ZMB",
+    "topic": "customs",
+    "expect": [
+      "customs",
+      "海关",
+      "赞比亚"
+    ]
+  },
+  {
+    "question": "南非进口货物清关需要什么文件？",
+    "country": "ZAF",
+    "topic": "customs",
+    "expect": [
+      "customs",
+      "关税",
+      "南非"
+    ]
+  },
+  {
+    "question": "南非企业所得税税率是多少？",
+    "country": "ZAF",
+    "topic": "tax",
+    "expect": [
+      "南非"
+    ],
+    "fact": [
+      "27%",
+      "27％"
+    ]
+  },
+  {
+    "question": "坦桑尼亚外籍员工工作许可怎么申请？",
+    "country": "TZA",
+    "topic": "labor",
+    "expect": [
+      "non-citizens",
+      "employment",
+      "坦桑尼亚"
+    ],
+    "fact": [
+      "permit",
+      "许可证"
+    ]
+  },
+  {
+    "question": "尼日利亚增值税税率是多少？",
+    "country": "NGA",
+    "topic": "tax",
+    "expect": [
+      "尼日利亚"
+    ],
+    "fact": [
+      "7.5",
+      "7.5％"
+    ]
+  },
+  {
+    "question": "摩洛哥增值税税率是多少？",
+    "country": "MAR",
+    "topic": "tax",
+    "expect": [
+      "摩洛哥"
+    ]
+  },
+  {
+    "question": "刚果金企业所得税税率是多少？",
+    "country": "COD",
+    "topic": "tax",
+    "expect": [
+      "刚果（金）",
+      "刚果金"
+    ],
+    "fact": [
+      "30%",
+      "30％",
+      "30 %"
+    ]
+  },
+  {
+    "question": "在安哥拉外资企业最多可以持股多少？",
+    "country": "AGO",
+    "topic": "law",
+    "expect": [
+      "安哥拉"
+    ]
+  },
+  {
+    "question": "莫桑比克进口关税怎么收？",
+    "country": "MOZ",
+    "topic": "customs",
+    "expect": [
+      "莫桑比克"
+    ]
+  },
+  {
+    "question": "科特迪瓦增值税税率是多少？",
+    "country": "CIV",
+    "topic": "tax",
+    "expect": [
+      "科特迪瓦"
+    ]
+  }
+]

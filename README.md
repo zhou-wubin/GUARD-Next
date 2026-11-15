@@ -57,6 +57,16 @@ Guard Ask 的对话窗口识别问题中的国家、主题、关键词和指定�
 QS_DATABASE_URL="sqlite:///$PWD/data/guard-next-local.db" ../.venv/bin/python -m qianshao.cli seed-knowledge
 ```
 
+**整份 PDF 入库**（国别指南、税收指南、法条）：切段后带页码入库，Ask 回答时引用到页。
+
+```sh
+QS_DATABASE_URL="sqlite:///$PWD/data/guard-next-local.db" \
+  ../.venv/bin/python -m qianshao.cli knowledge-ingest --manifest qianshao/data/knowledge_manifest.json
+../.venv/bin/python -m qianshao.cli knowledge-coverage   # 12 国 × 4 主题覆盖率
+```
+
+详见 [专业知识库说明](docs/KNOWLEDGE.md)。
+
 在同一对话窗口也能问国别风险、项目研判或招标机会。研判结果引用仍有效的已发布版本，项目匹配线索单独标明。
 
 ## 给企业系统调用
