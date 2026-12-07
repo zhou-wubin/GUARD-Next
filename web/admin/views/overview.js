@@ -18,7 +18,7 @@ export async function render(root) {
       <div class="kpi brand"><span>启用信源</span><b>${o.sources.enabled}</b><small>共 ${o.sources.total} 个 · 异常 ${o.sources.error} 个</small></div>
       <div class="kpi"><span>今日新文章</span><b>${o.today.articles}</b><small>其中判为相关 ${o.today.relevant} 篇</small></div>
       <div class="kpi blue"><span>今日新事件</span><b>${o.today.events}</b><small>新提醒 ${o.today.alerts} 条</small></div>
-      <div class="kpi amber"><span>今日大模型调用</span><b>${llm.calls}</b><small>${llm.enabled ? `${llm.provider === 'deepseek' ? 'DeepSeek' : 'Claude'} · 约 $${llm.cost_usd}${llm.daily_limit ? ` · 上限 ${llm.daily_limit}` : ''}` : '未开启，只用规则打标'}</small></div>
+      <div class="kpi amber"><span>今日大模型调用</span><b>${llm.calls}</b><small>${llm.enabled ? `${({ qwen: '阿里云百炼 · 千问', deepseek: 'DeepSeek', claude: 'Claude' })[llm.provider] || llm.provider} · ${llm.provider === 'qwen' ? '费用见百炼账单' : `约 $${llm.cost_usd}`}${llm.daily_limit ? ` · 上限 ${llm.daily_limit}` : ''}` : '未开启，只用规则打标'}</small></div>
     </div>
 
     <div class="grid-2">

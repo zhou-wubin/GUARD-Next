@@ -13,11 +13,11 @@ const modules = [
   { key: 'radar', label: '机会雷达', name: 'Radar', icon: 'M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5M12 12l8-8M12 12h.01',
     links: [{ route: 'radar', label: '机会总览' }, { route: 'radar-matches', label: '项目匹配' },
       { route: 'radar-procurement', label: '招标采购' }, { route: 'radar-deadlines', label: '截止日历' }] },
-  { key: 'admin', label: '管理工作台', name: 'Console', icon: 'M4 5h16v12H4zM8 21h8M12 17v4M8 9h.01M12 9h4M8 13h.01M12 13h4',
+  { key: 'admin', label: '运营后台', name: 'Operations', icon: 'M4 5h16v12H4zM8 21h8M12 17v4M8 9h.01M12 9h4M8 13h.01M12 13h4',
     minimum: 'operator', base: '/admin/', links: [
       { route: 'overview', label: '运行概览' }, { route: 'sources', label: '数据运营' },
       { route: 'rules', label: '策略与模型' }, { route: 'quality', label: '质量与审计' },
-      { route: 'push', label: '组织与集成' },
+      { route: 'client-services', label: '客户与组织' },
     ] },
 ];
 const [watch] = modules;
@@ -45,6 +45,7 @@ const sectionIcons = {
   sources: 'M5 19h.01M5 12a7 7 0 0 1 7 7M5 5a14 14 0 0 1 14 14',
   rules: 'M6 4v16m6-16v16m6-16v16M3 9h6m0 6h6m0-7h6',
   quality: 'M5 4h14v16H5zM8 12l3 3 5-5',
+  'client-services': 'M12 11a3 3 0 1 0 0-6a3 3 0 0 0 0 6ZM5 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2',
   push: 'M12 11a3 3 0 1 0 0-6a3 3 0 0 0 0 6ZM5 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2',
 };
 let counts = {};

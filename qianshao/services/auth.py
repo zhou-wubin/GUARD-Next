@@ -12,8 +12,8 @@ from ..config import get_settings
 from ..db import utcnow
 from ..models import AuthSession, LoginEvent, User
 
-ROLES = {"admin": "管理员", "operator": "运营", "analyst": "分析师", "viewer": "只读"}
-ROLE_RANK = {"viewer": 1, "analyst": 2, "operator": 3, "admin": 4}
+ROLES = {"client": "客户账号", "admin": "管理员", "operator": "运营", "analyst": "分析师", "viewer": "只读"}
+ROLE_RANK = {"client": 0, "viewer": 1, "analyst": 2, "operator": 3, "admin": 4}
 SESSION_COOKIE = "guard_next_session"
 SESSION_DAYS = 14
 MIN_PASSWORD = 8

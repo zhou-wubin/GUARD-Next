@@ -2,7 +2,8 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, inspect, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
@@ -55,6 +56,15 @@ def init_db() -> None:
     from . import models  # noqa: F401  注册模型
 
     Base.metadata.create_all(engine)
+    # 兼容已部署的数据库；新增信源默认不公开，旧数据也不会自动出现在公开首页。
+    if "public_listing" not in {c["name"] for c in inspect(engine).get_columns("sources")}:
+        try:
+            with engine.begin() as connection:
+                connection.execute(text("ALTER TABLE sources ADD COLUMN public_listing BOOLEAN NOT NULL DEFAULT FALSE"))
+        except DBAPIError:
+            # web / worker 同时启动时，另一进程可能已经完成了这次幂等升级。
+            if "public_listing" not in {c["name"] for c in inspect(engine).get_columns("sources")}:
+                raise
 
 
 def get_session() -> Iterator[Session]:

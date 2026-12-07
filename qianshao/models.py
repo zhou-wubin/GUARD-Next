@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Integer, LargeBinary, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Integer, LargeBinary, String, Text, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base, utcnow
@@ -21,6 +21,7 @@ class Source(Base):
     link_pattern: Mapped[str] = mapped_column(String(300), default="")  # html：链接需匹配的正则
     fetch_full_text: Mapped[bool] = mapped_column(Boolean, default=True)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    public_listing: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     interval_min: Mapped[int] = mapped_column(Integer, default=60)
     last_fetched_at: Mapped[datetime | None] = mapped_column(DateTime)
     last_status: Mapped[str] = mapped_column(String(20), default="")  # ok | error
@@ -458,3 +459,105 @@ class DecisionAccessKey(Base):
     label: Mapped[str] = mapped_column(String(100))
     expires_at: Mapped[datetime] = mapped_column(DateTime)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+# 产品内容与客户权益；客户账号不继承内部项目工作台权限。
+class Membership(Base):
+    __tablename__ = "memberships"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class ProcurementFollow(Base):
+    __tablename__ = "procurement_follows"
+    __table_args__ = (UniqueConstraint("user_id", "article_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    article_id: Mapped[int] = mapped_column(ForeignKey("articles.id", ondelete="CASCADE"), index=True)
+    stage: Mapped[str] = mapped_column(String(20), default="saved")
+    note: Mapped[str] = mapped_column(Text, default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class ProcurementSearch(Base):
+    __tablename__ = "procurement_searches"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(100))
+    filters: Mapped[dict] = mapped_column(JSON, default=dict)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class EditorialEntry(Base):
+    __tablename__ = "editorial_entries"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    slug: Mapped[str] = mapped_column(String(160), unique=True)
+    kind: Mapped[str] = mapped_column(String(24), index=True)
+    title: Mapped[str] = mapped_column(String(300))
+    summary: Mapped[str] = mapped_column(Text, default="")
+    body: Mapped[str] = mapped_column(Text, default="")
+    country: Mapped[str] = mapped_column(String(3), default="")
+    industry: Mapped[str] = mapped_column(String(80), default="")
+    tags: Mapped[list] = mapped_column(JSON, default=list)
+    authorship: Mapped[str] = mapped_column(String(20), default="reference")
+    author: Mapped[str] = mapped_column(String(160), default="")
+    source_name: Mapped[str] = mapped_column(String(180), default="")
+    source_url: Mapped[str] = mapped_column(String(1200), default="")
+    source_date: Mapped[date | None] = mapped_column(Date)
+    visibility: Mapped[str] = mapped_column(String(16), default="public")
+    status: Mapped[str] = mapped_column(String(16), default="draft", index=True)
+    event_start: Mapped[date | None] = mapped_column(Date, index=True)
+    event_end: Mapped[date | None] = mapped_column(Date)
+    deadline: Mapped[date | None] = mapped_column(Date)
+    venue: Mapped[str] = mapped_column(String(240), default="")
+    organizer: Mapped[str] = mapped_column(String(200), default="")
+    participation: Mapped[str] = mapped_column(String(160), default="")
+    source_checked_at: Mapped[datetime | None] = mapped_column(DateTime)
+    source_check_status: Mapped[str] = mapped_column(String(20), default="unchecked")
+    source_hash: Mapped[str] = mapped_column(String(64), default="")
+    source_error: Mapped[str] = mapped_column(String(300), default="")
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class MembershipRequest(Base):
+    __tablename__ = "membership_requests"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    note: Mapped[str] = mapped_column(String(1000), default="")
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+    submitted_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class ClientServiceRequest(Base):
+    __tablename__ = "client_service_requests"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    service: Mapped[str] = mapped_column(String(30))
+    title: Mapped[str] = mapped_column(String(160))
+    country: Mapped[str] = mapped_column(String(100), default="")
+    industry: Mapped[str] = mapped_column(String(100), default="")
+    brief: Mapped[str] = mapped_column(Text)
+    notice_id: Mapped[int | None] = mapped_column(ForeignKey("articles.id"))
+    status: Mapped[str] = mapped_column(String(20), default="submitted", index=True)
+    owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    internal_note: Mapped[str] = mapped_column(Text, default="")
+    quote_cny: Mapped[int | None] = mapped_column(Integer)  # 整数元；报价不代表已付款。
+    scope: Mapped[str] = mapped_column(Text, default="")
+    due_date: Mapped[date | None] = mapped_column(Date)
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime)
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class ClientServiceMessage(Base):
+    __tablename__ = "client_service_messages"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    request_id: Mapped[int] = mapped_column(ForeignKey("client_service_requests.id"), index=True)
+    author_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    author_role: Mapped[str] = mapped_column(String(20))  # customer | team | system
+    body: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
