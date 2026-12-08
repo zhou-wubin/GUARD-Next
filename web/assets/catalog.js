@@ -3,6 +3,7 @@ const pages={guides:['guide','国别指南','围绕市场进入、经营环境�
 const parts=location.pathname.split('/').filter(Boolean);const detail=parts[0]==='library';
 let page=pages[parts[0]] || pages.guides,offset=0,serial=0;
 const filters={q:$('catalog-search'),country:$('catalog-country'),authorship:$('catalog-authorship')};
+const initialCountry=new URLSearchParams(location.search).get('country');if(/^[A-Z]{3}$/.test(initialCountry||'')){filters.country.append(new Option(initialCountry,initialCountry));filters.country.value=initialCountry;}
 async function load() {
   const request=++serial;const query=new URLSearchParams({kind:page[0],limit:'12',offset:String(offset)});
   for(const [key,input]of Object.entries(filters)) if(input.value.trim()) query.set(key,input.value.trim());
@@ -11,14 +12,14 @@ async function load() {
   $('catalog-results').setAttribute('aria-busy','true');$('catalog-count').textContent='正在读取…';
   try {
     const data=await api('/api/public/content?'+query);if(request!==serial)return;
-    const selected=filters.country.value;filters.country.replaceChildren(new Option('全部国家',''),...data.countries.map(c=>new Option(c.name,c.code)));filters.country.value=selected;
+    const selected=filters.country.value;filters.country.replaceChildren(new Option('全部国家',''),...data.countries.map(c=>new Option(c.name,c.code)));if(selected&&!data.countries.some(c=>c.code===selected))filters.country.append(new Option(selected+'（本栏暂无条目）',selected));filters.country.value=selected;
     $('catalog-results').replaceChildren(...data.items.map(contentCard));$('catalog-count').textContent=`${data.total} 条资料与线索`;
     if(!data.items.length) $('catalog-results').append(node('p','coverage-note',filters.authorship.value==='original'?'GUARD 原创内容正在整理，发布后会出现在这里。可以先切换到外部参考。':'暂无符合条件的内容，可以调整国家、主题或时间条件。'));
     $('catalog-prev').hidden=!offset;$('catalog-next').hidden=offset+12>=data.total;$('catalog-page').textContent=data.total?`${offset+1}–${Math.min(offset+12,data.total)} / ${data.total}`:'';
   }catch(_){$('catalog-count').textContent='暂时无法读取，请稍后重试。';}finally{if(request===serial)$('catalog-results').setAttribute('aria-busy','false');}
 }
 async function loadDetail(){
-  $('catalog-listing').hidden=true;$('catalog-detail').hidden=false;$('catalog-title').textContent='内容详情';$('catalog-description').textContent='正在读取…';
+  $('catalog-listing').hidden=true;$('catalog-detail').hidden=false;$('catalog-title').textContent='内容详情';$('page-path-current').textContent='内容详情';$('catalog-description').textContent='正在读取…';
   try{
     const item=await api('/api/public/content/'+encodeURIComponent(parts[1]||''));page=Object.values(pages).find(p=>p[0]===item.kind)||pages.events;
     document.title=item.title+' · GUARD';$('catalog-title').textContent=item.title;$('catalog-description').textContent=item.summary;
@@ -31,7 +32,7 @@ async function loadDetail(){
   }catch(err){$('catalog-description').textContent=err.status===404?'内容不存在或尚未发布。':'内容暂时无法读取。';}
 }
 if(detail)loadDetail();else{
-  document.title=page[1]+' · GUARD';$('catalog-title').textContent=page[1];$('catalog-description').textContent=page[2];
+  document.title=page[1]+' · GUARD';$('page-path-current').textContent=page[1];$('catalog-title').textContent=page[1];$('catalog-description').textContent=page[2];
   if(parts[0]==='events')$('catalog-timing').querySelector('option[value="on_demand"]').remove();
   $('catalog-kind').hidden=parts[0]!=='events';$('catalog-timing').hidden=!['events','training'].includes(parts[0]);
   $('catalog-filters').addEventListener('submit',e=>{e.preventDefault();offset=0;load();});for(const input of [filters.country,filters.authorship,$('catalog-kind'),$('catalog-timing')])input.addEventListener('change',()=>{offset=0;load();});

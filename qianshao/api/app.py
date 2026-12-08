@@ -19,7 +19,9 @@ from .public import router as public_router
 from .member import router as member_router, admin_router as memberships_router
 from .editorial import router as editorial_router, admin_router as content_admin_router
 from .client_services import router as services_router, admin_router as services_admin_router
+from .client_projects import router as client_projects_router
 from .routes import router
+from .pages import page as html_page
 
 FRONT_PAGES = {"/", "/index.html"}
 ADMIN_PAGES = {"/admin", "/admin/", "/admin/index.html"}
@@ -89,7 +91,7 @@ def create_app() -> FastAPI:
         if who and who[1] == "client":
             return RedirectResponse("/member", status_code=302)
         page = "index.html" if who else "about.html"
-        return FileResponse(settings.web_dir / page, headers={"Vary": "Cookie", "Cache-Control": "private, no-cache"})
+        return (FileResponse(settings.web_dir / page, headers={"Vary": "Cookie", "Cache-Control": "private, no-cache"}) if page=="index.html" else html_page(page,headers={"Vary":"Cookie","Cache-Control":"private, no-cache"}))
 
     @app.get("/login", include_in_schema=False)
     def login_page(request: Request, next: str = "/"):
@@ -102,23 +104,23 @@ def create_app() -> FastAPI:
                 if urlsplit(next).path in FRONT_PAGES | ADMIN_PAGES | STAFF_ONLY | {"/member"}:
                     target = next
             return RedirectResponse(target, status_code=302)
-        return FileResponse(settings.web_dir / "login.html")
+        return html_page("login.html")
 
     @app.get("/about", include_in_schema=False)
     def about_page():
-        return FileResponse(settings.web_dir / "about.html")
+        return html_page("about.html")
 
     @app.get("/procurement", include_in_schema=False)
     def procurement_page():
-        return FileResponse(settings.web_dir / "procurement.html")
+        return html_page("procurement.html")
 
     @app.get("/member", include_in_schema=False)
     def member_page():
-        return FileResponse(settings.web_dir / "member.html")
+        return html_page("member.html")
 
     @app.get("/services", include_in_schema=False)
     def services_page():
-        return FileResponse(settings.web_dir / "services.html")
+        return html_page("services.html")
 
     @app.get("/guides", include_in_schema=False)
     @app.get("/research", include_in_schema=False)
@@ -127,9 +129,20 @@ def create_app() -> FastAPI:
     @app.get("/events", include_in_schema=False)
     @app.get("/library/{slug}", include_in_schema=False)
     def content_page():
-        return FileResponse(settings.web_dir / "catalog.html")
+        return html_page("catalog.html")
+
+    @app.get("/about.html", include_in_schema=False)
+    @app.get("/procurement.html", include_in_schema=False)
+    @app.get("/member.html", include_in_schema=False)
+    @app.get("/services.html", include_in_schema=False)
+    @app.get("/catalog.html", include_in_schema=False)
+    @app.get("/login.html", include_in_schema=False)
+    def legacy_public_page(request: Request):
+        target=request.url.path.removesuffix(".html")
+        return RedirectResponse("/guides" if target=="/catalog" else target,status_code=302)
 
     app.include_router(member_router)
+    app.include_router(client_projects_router)
     app.include_router(services_router)
     app.include_router(services_admin_router)
     app.include_router(memberships_router)

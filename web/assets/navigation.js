@@ -3,7 +3,7 @@ import { can, html, mount } from './core.js';
 const modules = [
   { key: 'watch', label: '项目巡检', name: 'Watch', icon: 'M9 12l2 2 4-4M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
     links: [
-      { route: 'brief', label: '早间简报' }, { route: 'monitor', label: '项目风险监控' },
+      { route: 'project-home', label: '项目总览' }, { route: 'monitor', label: '项目巡检与风险' }, { route: 'brief', label: '早间简报' },
       { route: 'queue', label: '关系核验工作台', minimum: 'analyst', counter: 'pending' },
       { route: 'messages', label: '消息', counter: 'unread' },
     ] },
@@ -22,12 +22,13 @@ const modules = [
 ];
 const [watch] = modules;
 const dataLinks = [
-  { route: 'events', label: '风险事件库' }, { route: 'projects', label: '我的项目' },
+  { route: 'events', label: '风险事件库' }, { route: 'projects', label: '项目台账' },
   { route: 'follows', label: '我的关注' },
 ];
-const alias = { workspace: 'brief', 'project-home': 'monitor', verify: 'queue', assess: 'queue', decisions: 'queue', 'ask-intel': 'ask' };
+const alias = { workspace: 'brief', verify: 'queue', assess: 'queue', decisions: 'queue', 'ask-intel': 'ask' };
 const sectionIcons = {
   brief: 'M12 3v2M5 7l1.5 1.5M19 7l-1.5 1.5M7 16a5 5 0 0 1 10 0M4 20h16',
+  'project-home': 'M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6',
   monitor: 'M3 12h4l3-7 4 14 3-7h4',
   projects: 'M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6',
   follows: 'M12 17.3l-6.2 3.6 1.6-7L2 9.2l7.1-.6L12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7z',

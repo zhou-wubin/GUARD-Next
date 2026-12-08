@@ -1,0 +1,11 @@
+"""Public pages share a single server-rendered header and footer."""
+from fastapi.responses import HTMLResponse
+from ..config import get_settings
+
+
+def page(name,headers=None):
+    root=get_settings().web_dir
+    html=(root/name).read_text(encoding='utf-8')
+    for slot in ['header','footer']:
+        html=html.replace('<!--GUARD_'+slot.upper()+'-->',(root/'partials'/('site-'+slot+'.html')).read_text(encoding='utf-8'))
+    return HTMLResponse(html,headers=headers)

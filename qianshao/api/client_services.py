@@ -9,13 +9,13 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from ..db import get_session, utcnow
-from ..models import ClientServiceMessage, ClientServiceRequest, User
+from ..models import ClientServiceMessage, ClientServiceRequest, ClientProjectService, User
 from ..services import audit
 from .deps import current_user, require
 
 router = APIRouter(prefix="/api/member/services", tags=["客户服务"])
 admin_router = APIRouter(prefix="/api/admin/client-services", dependencies=[Depends(require("operator"))])
-SERVICES = {"procurement": "采购情报会员", "research": "专题研究", "project_support": "项目研判支持"}
+SERVICES = {"procurement": "工作台会员", "research": "专题研究", "project_support": "项目研判支持"}
 STATES = {"submitted": "已提交", "clarifying": "需求沟通", "quoted": "待确认方案", "confirmed": "方案已确认",
           "in_progress": "服务进行中", "delivered": "已交付", "closed": "已结束"}
 TRANSITIONS = {"submitted": {"submitted", "clarifying", "quoted", "closed"},
@@ -31,6 +31,7 @@ class NewRequest(BaseModel):
     industry: str = Field("", max_length=100)
     brief: Text = Field(max_length=3000)
     notice_id: int | None = Field(None, ge=1)
+    project_id: int | None = Field(None, ge=1)
 
 class RevisionIn(BaseModel):
     revision: int = Field(ge=1)
@@ -76,7 +77,8 @@ def add_message(session,row,user,body,role):
 
 def detail_out(session,row,internal=False):
     messages=session.scalars(select(ClientServiceMessage).where(ClientServiceMessage.request_id==row.id).order_by(ClientServiceMessage.id).limit(200))
-    return output(row,internal)|{"messages":[{"id":m.id,"role":m.author_role,"body":m.body,"created_at":stamp(m.created_at)} for m in messages]}
+    project_id=session.scalar(select(ClientProjectService.project_id).where(ClientProjectService.request_id==row.id))
+    return output(row,internal)|{"project_id":project_id,"messages":[{"id":m.id,"role":m.author_role,"body":m.body,"created_at":stamp(m.created_at)} for m in messages]}
 
 @router.get("")
 def mine(user: User=Depends(current_user),session: Session=Depends(get_session)):
@@ -93,7 +95,11 @@ def create(body: NewRequest,user: User=Depends(current_user),session: Session=De
         from ..services.membership import access
         if not access(session,user)['active']: raise HTTPException(403,"关联公告需要有效会员")
         notice(session,body.notice_id)
-    row=ClientServiceRequest(user_id=user.id,**body.model_dump());session.add(row);session.flush()
+    if body.project_id:
+        from .client_projects import owned
+        owned(session,body.project_id,user)
+    row=ClientServiceRequest(user_id=user.id,**body.model_dump(exclude={'project_id'}));session.add(row);session.flush()
+    if body.project_id:session.add(ClientProjectService(request_id=row.id,project_id=body.project_id))
     audit.record(session,user,"service.create","client_service",row.id,"提交客户需求")
     session.commit();return output(row)
 

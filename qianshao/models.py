@@ -561,3 +561,53 @@ class ClientServiceMessage(Base):
     author_role: Mapped[str] = mapped_column(String(20))  # customer | team | system
     body: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class ClientProject(Base):
+    """客户私有台账，不复用团队共享 projects 表。"""
+    __tablename__ = "client_projects"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    country: Mapped[str] = mapped_column(String(3), index=True)
+    industry: Mapped[str] = mapped_column(String(30))
+    stage: Mapped[str] = mapped_column(String(20), default="investigating")
+    location: Mapped[str] = mapped_column(String(300), default="")
+    manager: Mapped[str] = mapped_column(String(100), default="")
+    dependencies: Mapped[list] = mapped_column(JSON, default=list)
+    note: Mapped[str] = mapped_column(Text, default="")
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class ClientProjectNotice(Base):
+    __tablename__ = "client_project_notices"
+    __table_args__ = (UniqueConstraint("project_id", "article_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("client_projects.id"), index=True)
+    article_id: Mapped[int] = mapped_column(ForeignKey("articles.id"))
+    snapshot: Mapped[dict] = mapped_column(JSON, default=dict)
+    saved_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class ClientProjectCheck(Base):
+    __tablename__ = "client_project_checks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("client_projects.id"), index=True)
+    title: Mapped[str] = mapped_column(String(160))
+    dependency: Mapped[str] = mapped_column(String(300), default="")
+    observation: Mapped[str] = mapped_column(Text, default="")
+    action: Mapped[str] = mapped_column(Text, default="")
+    evidence_url: Mapped[str] = mapped_column(String(1000), default="")
+    due_date: Mapped[date | None] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(20), default="open")
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class ClientProjectService(Base):
+    __tablename__ = "client_project_services"
+    request_id: Mapped[int] = mapped_column(ForeignKey("client_service_requests.id"), primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("client_projects.id"), index=True)
