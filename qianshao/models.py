@@ -611,3 +611,30 @@ class ClientProjectService(Base):
     __tablename__ = "client_project_services"
     request_id: Mapped[int] = mapped_column(ForeignKey("client_service_requests.id"), primary_key=True)
     project_id: Mapped[int] = mapped_column(ForeignKey("client_projects.id"), index=True)
+
+
+class ProductEntitlement(Base):
+    __tablename__ = "product_entitlements"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    product: Mapped[str] = mapped_column(String(30), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime)
+    scope: Mapped[dict] = mapped_column(JSON, default=dict)
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class ClientPreference(Base):
+    __tablename__ = "client_preferences"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    countries: Mapped[list] = mapped_column(JSON, default=list)
+    industries: Mapped[list] = mapped_column(JSON, default=list)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class SavedNoticeSnapshot(Base):
+    __tablename__ = "saved_notice_snapshots"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    article_id: Mapped[int] = mapped_column(ForeignKey("articles.id"), primary_key=True)
+    data: Mapped[dict] = mapped_column(JSON, default=dict)
+    saved_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

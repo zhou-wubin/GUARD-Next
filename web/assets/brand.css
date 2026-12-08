@@ -2,3 +2,5 @@
 :root:not([data-theme="light"]){--bg:#091b22;--panel:#10272e;--panel-2:#173137;--ink:#f0f3ec;--muted:#a6b9b9;--line:#294047;--brand:#b8e2b9;--brand-soft:#b8e2b918;--brand-deep:#d0efcf;--on-brand:#112c28;--sidebar:#08191f;--sidebar-accent:#b8e2b9}
 .product-switch{display:flex;gap:13px;white-space:nowrap;font-size:11px}.product-switch a{color:var(--muted)}.product-switch a:hover{color:var(--brand)}
 @media(max-width:760px){.product-switch{gap:8px;font-size:10px}.product-switch a:first-child{display:none}.topbar .ask-entry{display:none}}
+.entitlement-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;max-height:280px;overflow:auto;padding:10px 0}.entitlement-choices label{display:flex;gap:8px;align-items:center;font-size:12px;min-width:0;overflow-wrap:anywhere}.entitlement-choices input{width:15px;flex-shrink:0}.admin fieldset{min-width:0;border:1px solid var(--line);padding:15px}.admin #entitlement-editor{margin-top:22px}
+@media(max-width:760px){.entitlement-choices{grid-template-columns:minmax(0,1fr)}}

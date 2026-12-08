@@ -63,7 +63,7 @@ def test_reply_updates_revision_and_whitespace_is_rejected(setup):
     assert a.post(url,json={'revision':1,'body':'stale update'}).status_code==409
     assert a.get(f'/api/member/services/{id}').json()['messages'][0]['body']=='Please focus on Ghana'
 
-def test_approved_registration_creates_one_initial_service(setup,session):
+def test_approved_registration_creates_account_without_initial_service(setup,session):
     users,login=setup;guest,admin=login(),login('admin')
     body={'username':'new-customer','display_name':'Customer','organization':'Engineering Co','password':'test-password-1'}
     assert guest.post('/api/auth/registration-requests',json=body).status_code==202
@@ -73,7 +73,7 @@ def test_approved_registration_creates_one_initial_service(setup,session):
     assert admin.post(url,json={'action':'approve'}).status_code==409
     customer=session.scalar(select(User).where(User.username=='new-customer'))
     rows=session.scalars(select(ClientServiceRequest).where(ClientServiceRequest.user_id==customer.id)).all()
-    assert len(rows)==1 and rows[0].service=='procurement' and rows[0].status=='submitted'
+    assert rows==[]
 
 def test_service_routes_and_shared_navigation(setup):
     _,login=setup;c=login()

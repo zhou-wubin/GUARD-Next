@@ -135,7 +135,7 @@ def _procurement_item(article, source, current_day):
 
 
 def procurement_catalog(session, q="", country="", category="", status="active",
-                        due_days=None, limit=20, offset=0, public_only=False):
+                        due_days=None, limit=20, offset=0, public_only=False, allowed_countries=None, allowed_categories=None):
     statement = select(Source).where(Source.enabled.is_(True), Source.kind == "worldbank")
     if public_only:
         statement = statement.where(Source.public_listing.is_(True))
@@ -154,7 +154,7 @@ def procurement_catalog(session, q="", country="", category="", status="active",
                 # 同一国家、同一公告编号只显示最新公告，授标后不把旧招标继续列为机会。
                 key = (item["country"], item["reference"] or item["url"])
                 indexed.setdefault(key, item)
-    all_items = list(indexed.values())
+    all_items = [i for i in indexed.values() if (not allowed_countries or i["country"] in allowed_countries) and (not allowed_categories or i["category"] in allowed_categories)]
     term = q.strip().casefold()
     items = [item for item in all_items
              if (not country or item["country"] == country)

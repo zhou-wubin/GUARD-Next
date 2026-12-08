@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..db import get_session, utcnow
-from ..models import RegistrationRequest, User, ClientServiceRequest
+from ..models import RegistrationRequest, User
 from ..services import audit, auth
 from .deps import require
 
@@ -92,9 +92,7 @@ def review(request_id: int, body: RegistrationReview, session: Session = DB, adm
         if approved:
             customer=User(username=application.username, display_name=application.display_name,
                           password_hash=password_hash, role="client")
-            session.add(customer);session.flush()
-            session.add(ClientServiceRequest(user_id=customer.id,service="procurement",title="首次使用需求沟通",
-                brief=f"账号申请已通过。单位：{application.organization}。请与客户确认关注国家、行业、使用人数和服务期限后再报价。"))
+            session.add(customer)
         action = "registration.approved" if approved else "registration.rejected"
         summary = f"{'通过' if approved else '驳回'}注册申请 {application.username}"
         audit.record(session, administrator, action, "registration", request_id, summary)

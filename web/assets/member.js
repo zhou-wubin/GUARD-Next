@@ -1,5 +1,6 @@
 import {$,node,link,api,dateText,download} from './product-core.js';
 import {renderServices} from './service-desk.js';
+import {renderWorkspace} from './workspace-home.js';
 import {renderProjectDesk,assignNotice} from './project-desk.js';
 const filters={q:$('member-query'),country:$('member-country'),category:$('member-category'),status:$('member-status'),due_days:$('member-due')};
 const titles={notices:'采购检索',deadlines:'采购截止日历',follows:'采购收藏与跟进',searches:'保存的检索条件'};
@@ -18,26 +19,31 @@ function metrics(data){
 }
 function row(item){
   const card=node('article','member-row');const body=node('div');const meta=node('div','member-row-meta');for(const text of [item.country_name,item.category_name,item.funder,item.stage_name])meta.append(node('span','',text));
-  const h=node('h3');h.append(button(item.title,()=>openNotice(item.id),'title-button'));body.append(meta,h,node('p','',`采购机构：${item.issuer||'见原公告'}`),node('p','',`公告编号：${item.reference||'见原公告'} · 发布 ${dateText(item.published_at)}`));
+  const h=node('h3');h.append(button(item.title,()=>openNotice(item.id,item.snapshot_at||view==='follows'?item:null),'title-button'));body.append(meta,h,node('p','',`采购机构：${item.issuer||'见原公告'}`),node('p','',`公告编号：${item.reference||'见原公告'} · 发布 ${dateText(item.published_at)}`));
   if(item.follow)body.append(node('p','follow-stage',`跟进：${stages[item.follow.stage]}${item.follow.note?' · '+item.follow.note.slice(0,80):''}`));
-  const right=node('div','member-row-right');const left=item.days_remaining;const text=item.status==='awarded'?'已授标':item.status==='closed'?'日期已过':left===0?'截止日期为今天':left!=null?`距截止日期 ${left} 天`:'截止日期待核实';
+  const right=node('div','member-row-right');const left=item.days_remaining;const text=item.snapshot_at?'收藏快照 · '+dateText(item.snapshot_at):item.status==='awarded'?'已授标':item.status==='closed'?'日期已过':left===0?'截止日期为今天':left!=null?`距截止日期 ${left} 天`:'截止日期待核实';
   right.append(node('span','',text),node('strong','',item.deadline||'采购预告 / 未明确'),button(item.follow?'查看跟进':'收藏线索',async()=>{
-    if(item.follow){openNotice(item.id);return;}
+    if(item.follow){openNotice(item.id,item.snapshot_at||view==='follows'?item:null);return;}
     try{await api('/api/member/follows/'+item.id,{method:'PUT',body:JSON.stringify({stage:'saved',note:''})});load();}catch(err){$('member-message').textContent=err.message;}
   }));card.append(body,right);return card;
 }
 function resetPage(){offset=0;load();}
+const groups={intelligence:[['market','市场动态'],['notices','采购检索'],['deadlines','截止日历']],following:[['preferences','关注方向'],['follows','采购收藏'],['searches','检索条件']],monitoring:[['projects','项目资料'],['checks','巡检记录']]};
+const groupFor=name=>Object.keys(groups).find(k=>groups[k].some(([v])=>v===name))||name;
 function changeView(next){
-  const [name,id]=next.split('/');const allowed=['overview','projects','checks','services','notices','deadlines','follows','searches'];
+  if(groups[next]){changeView(groups[next][0][0]);return;}
+  const [name,id]=next.split('/');const allowed=['overview','market','preferences','research','account','projects','checks','services','notices','deadlines','follows','searches'];
   if(!allowed.includes(name)){changeView('overview');return;}
   if(location.hash!=='#'+next){location.hash=next;return;}
-  ++serial;view=name;offset=0;
-  for(const b of document.querySelectorAll('[data-view]'))b.classList.toggle('active',b.dataset.view===view);
-  for(const key of ['member-content','member-lock','service-desk','project-desk'])$(key).hidden=true;
+  ++serial;view=name;offset=0;const group=groupFor(name);
+  for(const b of document.querySelectorAll('[data-group]')){b.classList.toggle('active',b.dataset.group===group);b.setAttribute('aria-current',b.dataset.group===group?'page':'false');}
+  const nav=$('workspace-subnav');nav.hidden=!groups[group];nav.replaceChildren();for(const [key,label]of groups[group]||[]){const b=button(label,()=>changeView(key));b.setAttribute('aria-current',key===name?'page':'false');nav.append(b);}
+  for(const key of ['member-content','member-lock','service-desk','project-desk','workspace-home','monitoring-note'])$(key).hidden=true;
   if(!entitlement){showLock('登录，进入你的工作台',true);return;}
-  if(['overview','projects','checks'].includes(view)){$('project-desk').hidden=false;renderProjectDesk($('project-desk'),entitlement,{view,id:view==='projects'&&/^\d+$/.test(id||'')?id:null,open:changeView});return;}
+  if(['overview','market','preferences','research','account'].includes(view)){$('workspace-home').hidden=false;renderWorkspace($('workspace-home'),entitlement,{view,open:changeView});return;}
+  if(['projects','checks'].includes(view)){$('monitoring-note').hidden=false;$('project-desk').hidden=false;renderProjectDesk($('project-desk'),entitlement,{view,id:view==='projects'&&/^\d+$/.test(id||'')?id:null,open:changeView});return;}
   if(view==='services'){$('service-desk').hidden=false;renderServices($('service-desk'),entitlement);return;}
-  if(!entitlement.active){showLock('工作台会员尚未开通 / 已到期');return;}
+  if(['notices','deadlines'].includes(view)&&!entitlement.products.intelligence.active){showLock('采购检索需要对应的情报权益');return;}
   $('member-content').hidden=false;$('member-view-title').textContent=titles[view];$('member-filters').hidden=['follows','searches'].includes(view);$('member-charts').hidden=true;
   if(view==='deadlines'){filters.status.value='active';filters.due_days.value='90';}load();}
 window.addEventListener('hashchange',()=>{if(entitlement)changeView(location.hash.slice(1)||'overview');});
@@ -60,33 +66,33 @@ async function load(){
   }catch(err){if(request!==serial)return;$('member-results').replaceChildren();$('member-message').textContent=err.message;if(err.status===401||err.status===403){$('member-content').hidden=true;showLock(err.status===401?'请先登录客户账号':'会员未开通或已到期',err.status===401);}}
   finally{if(request===serial)$('member-results').setAttribute('aria-busy','false');}
 }
-function showLock(title,login=false){const box=$('member-lock');box.hidden=false;const text=node('div');text.append(node('h3','',title),node('p','','工作台围绕项目台账、巡检行动、采购检索与研究需求组织业务。有效会员可新增与编辑项目、关联采购；已有项目记录仍可登录查看。注册审核通过后会自动登记首次需求，运营与你确认范围和报价。'));const actions=node('div');actions.append(link('查看服务范围','/services',false,'quiet-button'));
+function showLock(title,login=false){const box=$('member-lock');box.hidden=false;const text=node('div');text.append(node('h3','',title),node('p','','情报、项目监测和研究按各自范围开通。普通账号仍可维护自己的关注、项目资料和服务记录；是否购买由你决定。'));const actions=node('div');actions.append(link('查看服务范围','/services',false,'quiet-button'));
   if(login)actions.append(link('登录 / 申请账号 →','/login?next=/member',false,'button'));
   else {if(entitlement?.request_pending)text.append(node('p','','此前的开通申请已收到，无需重复提交。'));actions.append(button('查看我的服务与开通进度',()=>changeView('services'),'button'));}
   box.replaceChildren(text,actions);}
 
 function ics(item){const raw=(item.deadline||'').replaceAll('-','');if(!/^\d{8}$/.test(raw))return;const d=new Date(item.deadline+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+1);const end=d.toISOString().slice(0,10).replaceAll('-','');const esc=t=>String(t).replaceAll('\\','\\\\').replaceAll('\n','\\n').replaceAll(',','\\,').replaceAll(';','\\;');download('guard-deadline-'+item.id+'.ics',['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//GUARD//Deadline Calendar//ZH','BEGIN:VEVENT',`UID:guard-procurement-${item.id}@guard`,`DTSTAMP:${new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'')}`,`DTSTART;VALUE=DATE:${raw}`,`DTEND;VALUE=DATE:${end}`,`SUMMARY:${esc(item.title)}`,`DESCRIPTION:${esc('仅为公告日期提醒，请核对原始公告的具体时刻和时区。\n'+item.url)}`,'END:VEVENT','END:VCALENDAR'].join('\r\n'),'text/calendar;charset=utf-8');}
-async function openNotice(id){
+async function openNotice(id,savedItem=null){
   const dialog=$('notice-dialog');$('notice-detail').textContent='正在读取公告详情…';if(!dialog.open)dialog.showModal();
   try{
-    const item=await api('/api/member/procurement/'+id);const root=$('notice-detail');root.replaceChildren(node('h2','',item.title));
+    const item=savedItem?{...savedItem,body:'',verification:'这是收藏时保存的公告信息。最新公告、更正和期限请核对官方原文。',checklist:[]}:await api('/api/member/procurement/'+id);const root=$('notice-detail');root.replaceChildren(node('h2','',item.title));
     const facts=node('dl','notice-facts');for(const [key,value]of [['国家',item.country_name],['类别',item.category_name],['资金方',item.funder],['公告阶段',item.stage_name],['采购机构',item.issuer],['公告编号',item.reference],['截止日期',item.deadline||'未提供'],['发布时间',dateText(item.published_at)],['采集日期',dateText(item.fetched_at)]])facts.append(node('dt','',key),node('dd','',value||'未提供'));
-    root.append(facts,node('p','',item.verification),link('打开官方原始公告 ↗',item.url,true,'button'),button('加入项目 →',()=>{dialog.close();assignNotice(id);},'quiet-button'));
+    root.append(facts,node('p','',item.verification),link('打开官方原始公告 ↗',item.url,true,'button'));if(entitlement?.products.intelligence.active)root.append(button('加入项目 →',()=>{dialog.close();assignNotice(id);},'quiet-button'));
     if(item.deadline)root.append(button('保存截止日期到日历',()=>ics(item)));
-    const checklist=node('ul');for(const line of item.checklist)checklist.append(node('li','',line));root.append(node('h3','','参与前核对'),checklist,node('div','notice-body',item.body));
+    const checklist=node('ul');for(const line of item.checklist)checklist.append(node('li','',line));if(item.checklist.length)root.append(node('h3','','参与前核对'),checklist);if(item.body)root.append(node('div','notice-body',item.body));
     const form=node('form');const stageLabel=node('label','','个人跟进阶段');const select=node('select');for(const [value,label]of Object.entries(stages))select.append(new Option(label,value));select.value=item.follow?.stage||'saved';stageLabel.append(select);const noteLabel=node('label','','个人备注（仅自己可见）');const note=node('textarea');note.maxLength=3000;note.value=item.follow?.note||'';noteLabel.append(note);const save=node('button','button','保存跟进');save.type='submit';const status=node('p');status.setAttribute('role','status');form.append(stageLabel,noteLabel,save,status);root.append(form);
     form.addEventListener('submit',async event=>{event.preventDefault();save.disabled=true;try{await api('/api/member/follows/'+id,{method:'PUT',body:JSON.stringify({stage:select.value,note:note.value})});status.textContent='跟进已保存。';load();}catch(err){status.textContent=err.message;}finally{save.disabled=false;}});
   }catch(err){$('notice-detail').textContent=err.message;}
 }
 $('member-signout').addEventListener('click',async()=>{try{await api('/api/auth/logout',{method:'POST'});location.href='/about';}catch(err){$('member-account').textContent=err.message;}});
 $('notice-close').addEventListener('click',()=>$('notice-dialog').close());$('search-close').addEventListener('click',()=>$('search-dialog').close());
-for(const b of document.querySelectorAll('[data-view]'))b.addEventListener('click',()=>changeView(b.dataset.view));
+for(const b of document.querySelectorAll('[data-group]'))b.addEventListener('click',()=>changeView(b.dataset.group));
 $('member-filters').addEventListener('submit',e=>{e.preventDefault();resetPage();});for(const input of [filters.country,filters.category,filters.status,filters.due_days])input.addEventListener('change',resetPage);
 $('member-reset').addEventListener('click',()=>{$('member-filters').reset();resetPage();});$('member-refresh').addEventListener('click',load);$('member-prev').addEventListener('click',()=>{offset=Math.max(0,offset-20);load();});$('member-next').addEventListener('click',()=>{offset+=20;load();});
 $('member-save-search').addEventListener('click',()=>{$('search-save-error').textContent='';$('search-dialog').showModal();});
 $('search-save-form').addEventListener('submit',async e=>{e.preventDefault();e.submitter.disabled=true;try{await api('/api/member/searches',{method:'POST',body:JSON.stringify({name:$('search-name').value.trim(),filters:currentFilters()})});$('search-dialog').close();$('member-message').textContent='检索条件已保存，可在“保存的条件”中使用。';}catch(err){$('search-save-error').textContent=err.message;}finally{e.submitter.disabled=false;}});
 $('member-export').addEventListener('click',()=>{if(!rows.length)return;const quote=value=>'"'+String(value??'').replace(/^[=+\-@\t\r]/,"'$&").replaceAll('"','""')+'"';const fields=['title','country_name','category_name','stage_name','issuer','reference','deadline','url'];const csv=[['标题','国家','类别','阶段','机构','编号','截止日期','官方原文'].map(quote).join(','),...rows.map(item=>fields.map(key=>quote(item[key])).join(','))].join('\r\n');download('guard-procurement-page.csv','\ufeff'+csv,'text/csv;charset=utf-8');});
 try{
-  const access=await api('/api/member/access');entitlement=access;$('member-signout').hidden=false;$('member-account').textContent=access.display_name;$('member-entitlement').textContent=access.staff?'内部团队访问':access.active?`会员有效至 ${dateText(access.expires_at)}`:'会员尚未开通 / 已到期';$('internal-workspace').hidden=!access.staff;$('editor-console').hidden=!['admin','operator'].includes(access.role);
+  const access=await api('/api/member/access');entitlement=access;$('member-signout').hidden=false;$('member-account').textContent=access.display_name;$('member-entitlement').textContent=access.staff?'内部团队访问':Object.values(access.products).some(p=>p.active)?'按已开通产品范围访问':'普通账号 · 按需开通产品';$('internal-workspace').hidden=!access.staff;$('editor-console').hidden=!['admin','operator'].includes(access.role);
   changeView(location.hash.slice(1)||'overview');
 }catch(err){$('member-account').textContent='访客预览';$('member-entitlement').textContent='登录后按权益访问';showLock(err.status===401?'登录，进入你的工作台':'暂时无法读取账号状态',true);}

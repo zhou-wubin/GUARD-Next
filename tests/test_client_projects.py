@@ -41,17 +41,17 @@ def test_project_ownership_and_internal_boundary(setup):
     assert a.get('/api/projects').status_code==403
     a.headers.pop('X-QS');assert a.post('/api/member/projects',json={}).status_code==403
 
-def test_expired_members_can_recover_own_records_but_cannot_write(setup,session):
+def test_expired_members_retain_basic_records_but_cannot_link_new_procurement(setup,session):
     users,login,notice=setup;a=login('a');p=project(a)
     assert a.put(f"/api/member/projects/{p['id']}/notices/{notice}").status_code==200
     membership=session.get(Membership,users['a'].id);membership.expires_at=db.utcnow()-timedelta(seconds=1);session.commit()
-    assert not a.get('/api/member/projects').json()['can_edit']
+    assert a.get('/api/member/projects').json()['can_edit']
     assert len(a.get(f"/api/member/projects/{p['id']}").json()['notices'])==1
-    assert a.put('/api/member/projects/'+str(p['id']),json=p).status_code==403
+    assert a.put('/api/member/projects/'+str(p['id']),json=p).status_code==200
     assert a.put(f"/api/member/projects/{p['id']}/notices/{notice}").status_code==403
-    assert a.post(f"/api/member/projects/{p['id']}/checks",json={'title':'check'}).status_code==403
+    assert a.post(f"/api/member/projects/{p['id']}/checks",json={'title':'check'}).status_code==201
     assert a.get('/api/member/procurement').status_code==403
-    assert login('unpaid').post('/api/member/projects',json={'name':'test','country':'GHA','industry':'mining'}).status_code==403
+    assert login('unpaid').post('/api/member/projects',json={'name':'test','country':'GHA','industry':'mining'}).status_code==201
 
 def test_project_revision_archive_and_validation(setup):
     _,login,_=setup;a=login('a');p=project(a)
@@ -114,5 +114,5 @@ def test_shared_public_shell_and_workbench_naming(setup):
         assert '<!--GUARD_' not in response.text and '机会工作台' not in response.text
         headers.append(re.search(r'<header class="site-header.*?</header>',response.text,re.S).group())
     assert len(set(headers))==1
-    html=c.get('/member').text;assert '我的项目' in html and '项目巡检' in html and '/assets/member.js' in html
+    html=c.get('/member').text;assert '项目资料与监测' in html and '关注与订阅' in html and '/assets/member.js' in html
     for path in ['/about.html','/member.html','/login.html']:assert c.get(path).status_code==302

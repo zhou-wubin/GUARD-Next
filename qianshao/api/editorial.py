@@ -107,7 +107,7 @@ def detail(slug: str, request: Request, response: Response, session: Session = D
     if row is None: raise HTTPException(404,"内容不存在或尚未发布")
     response.headers['Cache-Control'] = 'private, no-store'
     user = auth.resolve(session, request.cookies.get(auth.SESSION_COOKIE))
-    allowed = row.visibility == 'public' or membership.access(session,user)['active']
+    allowed = row.visibility == 'public' or membership.has_product(session,user,'research',entry_id=row.id)
     return entry_out(row,full=allowed) | {"locked": not allowed}
 
 

@@ -15,7 +15,7 @@ from .deps import current_user, require
 
 router = APIRouter(prefix="/api/member/services", tags=["客户服务"])
 admin_router = APIRouter(prefix="/api/admin/client-services", dependencies=[Depends(require("operator"))])
-SERVICES = {"procurement": "工作台会员", "research": "专题研究", "project_support": "项目研判支持"}
+SERVICES = {"procurement":"情报订阅咨询","monitoring":"项目监测评估","research":"专题研究委托","project_support":"项目研判委托"}
 STATES = {"submitted": "已提交", "clarifying": "需求沟通", "quoted": "待确认方案", "confirmed": "方案已确认",
           "in_progress": "服务进行中", "delivered": "已交付", "closed": "已结束"}
 TRANSITIONS = {"submitted": {"submitted", "clarifying", "quoted", "closed"},
@@ -25,7 +25,7 @@ TRANSITIONS = {"submitted": {"submitted", "clarifying", "quoted", "closed"},
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 class NewRequest(BaseModel):
-    service: Literal["procurement", "research", "project_support"]
+    service: Literal["procurement", "monitoring", "research", "project_support"]
     title: Text = Field(max_length=160)
     country: str = Field("", max_length=100)
     industry: str = Field("", max_length=100)
@@ -92,9 +92,10 @@ def create(body: NewRequest,user: User=Depends(current_user),session: Session=De
     if count>=20 or recent>=10: raise HTTPException(429,"请先跟进已有需求，暂时无法新增")
     if body.notice_id:
         from .member import notice
-        from ..services.membership import access
-        if not access(session,user)['active']: raise HTTPException(403,"关联公告需要有效会员")
-        notice(session,body.notice_id)
+        from ..services.membership import has_product
+        if not has_product(session,user,'intelligence'): raise HTTPException(403,"关联公告需要有效会员")
+        _,item=notice(session,body.notice_id)
+        if not has_product(session,user,'intelligence',country=item['country'],category=item['category']):raise HTTPException(403,'公告超出当前情报授权范围')
     if body.project_id:
         from .client_projects import owned
         owned(session,body.project_id,user)

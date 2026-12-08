@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from ..db import get_session, utcnow
-from ..models import Article, Membership, MembershipRequest, ProcurementFollow, ProcurementSearch, Source, User
+from ..models import Article, Membership, MembershipRequest, ProcurementFollow, ProcurementSearch, SavedNoticeSnapshot, Source, User
 from ..services import audit, auth, membership
 from .deps import current_user, require
 from .public import _procurement_item, procurement_catalog, procurement_today
@@ -17,7 +17,7 @@ admin_router = APIRouter(prefix="/api/admin/memberships", dependencies=[Depends(
 
 
 def member(request: Request, session: Session = Depends(get_session)):
-    return membership.require_member(request, session)
+    return membership.require_product(request,session,'intelligence')
 
 
 class SearchFilters(BaseModel):
@@ -86,7 +86,8 @@ def request_membership(body: RequestIn, user: User = Depends(current_user), sess
 @router.get("/procurement")
 def search(filters: SearchFilters = Depends(), limit: int = Query(20, ge=1, le=100),
            offset: int = Query(0, ge=0, le=2000), user: User = Depends(member), session: Session = Depends(get_session)):
-    data = procurement_catalog(session, **filters.model_dump(), limit=limit, offset=offset)
+    scope=membership.access(session,user)['products']['intelligence']['scope']
+    data=procurement_catalog(session,**filters.model_dump(),limit=limit,offset=offset,allowed_countries=scope.get('countries'),allowed_categories=scope.get('categories'))
     follows = {r.article_id: follow_out(r) for r in session.scalars(select(ProcurementFollow).where(ProcurementFollow.user_id == user.id))}
     for item in data["items"]:
         item["follow"] = follows.get(item["id"])
@@ -95,7 +96,8 @@ def search(filters: SearchFilters = Depends(), limit: int = Query(20, ge=1, le=1
 
 @router.get("/procurement/{notice_id}")
 def detail(notice_id: int, user: User = Depends(member), session: Session = Depends(get_session)):
-    article, item = notice(session, notice_id)
+    article,item=notice(session,notice_id)
+    if not membership.has_product(session,user,'intelligence',country=item['country'],category=item['category']):raise HTTPException(403,'公告超出当前情报授权范围')
     follow = session.scalar(select(ProcurementFollow).where(ProcurementFollow.user_id == user.id, ProcurementFollow.article_id == notice_id))
     return item | {"body": (article.summary or "")[:12000], "follow": follow_out(follow) if follow else None,
                    "verification": "已接入世界银行结构化公告；参与资格、附件、更正与准确截止时刻请核对官方原文。", 
@@ -103,38 +105,36 @@ def detail(notice_id: int, user: User = Depends(member), session: Session = Depe
 
 
 @router.get("/follows")
-def follows(user: User = Depends(member), session: Session = Depends(get_session)):
-    result = []
-    for row in session.scalars(select(ProcurementFollow).where(ProcurementFollow.user_id == user.id).order_by(ProcurementFollow.updated_at.desc()).limit(200)):
-        try:
-            _, item = notice(session, row.article_id)
-        except HTTPException:
-            continue
-        result.append(item | {"follow": follow_out(row)})
-    return {"items": result}
+def follows(user:User=Depends(current_user),session:Session=Depends(get_session)):
+    result=[]
+    for row in session.scalars(select(ProcurementFollow).where(ProcurementFollow.user_id==user.id).order_by(ProcurementFollow.updated_at.desc()).limit(200)):
+        snap=session.get(SavedNoticeSnapshot,(user.id,row.article_id))
+        item=snap.data if snap else {"id":row.article_id,"title":"已保存公告（快照暂不可用）","country_name":"","category_name":"","status":"unknown"}
+        result.append(item|{"follow":follow_out(row),"snapshot_at":snap.saved_at.isoformat()+"Z" if snap else None})
+    return {"items":result}
 
 
 @router.put("/follows/{notice_id}")
-def follow(notice_id: int, body: FollowIn, user: User = Depends(member), session: Session = Depends(get_session)):
-    notice(session, notice_id)
-    row = session.scalar(select(ProcurementFollow).where(ProcurementFollow.user_id == user.id, ProcurementFollow.article_id == notice_id))
+def follow(notice_id:int,body:FollowIn,request:Request,user:User=Depends(current_user),session:Session=Depends(get_session)):
+    row=session.scalar(select(ProcurementFollow).where(ProcurementFollow.user_id==user.id,ProcurementFollow.article_id==notice_id))
     if row is None:
-        if session.scalar(select(func.count()).select_from(ProcurementFollow).where(ProcurementFollow.user_id == user.id)) >= 200:
-            raise HTTPException(409, "跟进列表最多 200 条，请先整理现有记录")
-        row = ProcurementFollow(user_id=user.id, article_id=notice_id)
-        session.add(row)
-    row.stage, row.note, row.updated_at = body.stage, body.note, utcnow()
-    session.commit()
-    return follow_out(row)
+        membership.require_product(request,session,'intelligence')
+        _,item=notice(session,notice_id)
+        if not membership.has_product(session,user,'intelligence',country=item['country'],category=item['category']):raise HTTPException(403,'公告超出当前情报授权范围')
+        if session.scalar(select(func.count()).select_from(ProcurementFollow).where(ProcurementFollow.user_id==user.id))>=200:raise HTTPException(409,'收藏最多 200 条，请先整理现有记录')
+        row=ProcurementFollow(user_id=user.id,article_id=notice_id);session.add(row)
+        if session.get(SavedNoticeSnapshot,(user.id,notice_id)) is None:session.add(SavedNoticeSnapshot(user_id=user.id,article_id=notice_id,data=item))
+    row.stage,row.note,row.updated_at=body.stage,body.note,utcnow()
+    session.commit();return follow_out(row)
 
 
 @router.get("/searches")
-def searches(user: User = Depends(member), session: Session = Depends(get_session)):
+def searches(user: User = Depends(current_user), session: Session = Depends(get_session)):
     return [{"id": r.id, "name": r.name, "filters": r.filters} for r in session.scalars(select(ProcurementSearch).where(ProcurementSearch.user_id == user.id, ProcurementSearch.enabled.is_(True)).order_by(ProcurementSearch.id.desc()))]
 
 
 @router.post("/searches", status_code=201)
-def save_search(body: SearchIn, user: User = Depends(member), session: Session = Depends(get_session)):
+def save_search(body: SearchIn, user: User = Depends(current_user), session: Session = Depends(get_session)):
     if session.scalar(select(func.count()).select_from(ProcurementSearch).where(ProcurementSearch.user_id == user.id, ProcurementSearch.enabled.is_(True))) >= 20:
         raise HTTPException(409, "最多保存 20 组检索条件")
     row = ProcurementSearch(user_id=user.id, name=body.name.strip(), filters=body.filters.model_dump())
@@ -143,7 +143,7 @@ def save_search(body: SearchIn, user: User = Depends(member), session: Session =
 
 
 @router.delete("/searches/{search_id}", status_code=204)
-def archive_search(search_id: int, user: User = Depends(member), session: Session = Depends(get_session)):
+def archive_search(search_id: int, user: User = Depends(current_user), session: Session = Depends(get_session)):
     row = session.scalar(select(ProcurementSearch).where(ProcurementSearch.id == search_id, ProcurementSearch.user_id == user.id))
     if row is None:
         raise HTTPException(404, "条件不存在")

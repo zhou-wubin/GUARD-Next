@@ -20,6 +20,8 @@ from .member import router as member_router, admin_router as memberships_router
 from .editorial import router as editorial_router, admin_router as content_admin_router
 from .client_services import router as services_router, admin_router as services_admin_router
 from .client_projects import router as client_projects_router
+from .entitlements import router as entitlements_router
+from .workspace import router as workspace_router
 from .routes import router
 from .pages import page as html_page
 
@@ -142,6 +144,8 @@ def create_app() -> FastAPI:
         return RedirectResponse("/guides" if target=="/catalog" else target,status_code=302)
 
     app.include_router(member_router)
+    app.include_router(entitlements_router)
+    app.include_router(workspace_router)
     app.include_router(client_projects_router)
     app.include_router(services_router)
     app.include_router(services_admin_router)

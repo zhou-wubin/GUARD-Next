@@ -60,7 +60,7 @@ class CheckIn(BaseModel):
         return self
 
 def writer(request: Request,session: Session=Depends(get_session)):
-    return membership.require_member(request,session)
+    return current_user(request,session)
 
 def owned(session,ident,user):
     row=session.scalar(select(ClientProject).where(ClientProject.id==ident,ClientProject.user_id==user.id))
@@ -101,7 +101,7 @@ def projects(user:User=Depends(current_user),session:Session=Depends(get_session
     return {'items':[project_out(p)|{'notice_count':counts.get(p.id,0),'open_checks':sum(c.project_id==p.id and c.status!='done' for c in checks)} for p in rows],
             'stats':{'projects':len(active_ids),'open_checks':len(pending),'overdue_checks':sum(c.due_date is not None and c.due_date<today for c in pending),'linked_notices':sum(counts.get(i,0) for i in active_ids)},
             'checks':[check_out(c)|{'project_name':next(p.name for p in rows if p.id==c.project_id)} for c in pending[:50]],
-            'can_edit':membership.access(session,user)['active'],'as_of_date':str(today)}
+            'can_edit':True,'as_of_date':str(today)}
 
 @router.post('',status_code=201)
 def create(body:ProjectIn,user:User=Depends(writer),session:Session=Depends(get_session)):
@@ -123,7 +123,7 @@ def detail(ident:int,user:User=Depends(current_user),session:Session=Depends(get
             .where(ClientProjectService.project_id==row.id,ClientServiceRequest.user_id==user.id).order_by(ClientServiceRequest.updated_at.desc())).all()
     return project_out(row)|{'notices':[r.snapshot|{'snapshot_at':stamp(r.saved_at)} for r in links],
             'checks':[check_out(c) for c in checks],'services':[{'id':r.id,'title':r.title,'status':r.status} for r in requests],
-            'can_edit':membership.access(session,user)['active']}
+            'can_edit':True}
 
 @router.get('/{ident}/context')
 def context(ident:int,user:User=Depends(current_user),session:Session=Depends(get_session)):
@@ -137,7 +137,11 @@ def context(ident:int,user:User=Depends(current_user),session:Session=Depends(ge
 def link_notice(ident:int,notice_id:int,user:User=Depends(writer),session:Session=Depends(get_session)):
     row=owned(session,ident,user)
     from .member import notice
+    if not membership.has_product(session,user,'intelligence'):
+        raise HTTPException(403,'关联新采购公告需要有效情报权益')
     _,item=notice(session,notice_id)
+    if not membership.has_product(session,user,'intelligence',country=item['country'],category=item['category']):
+        raise HTTPException(403,'此公告超出当前情报授权范围')
     existing=session.scalar(select(ClientProjectNotice).where(ClientProjectNotice.project_id==ident,ClientProjectNotice.article_id==notice_id))
     if existing:return existing.snapshot|{'snapshot_at':stamp(existing.saved_at)}
     if session.scalar(select(func.count()).select_from(ClientProjectNotice).where(ClientProjectNotice.project_id==ident))>=100:raise HTTPException(409,'一个项目最多关联 100 条公告')
