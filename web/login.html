@@ -5,29 +5,25 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="dark" />
   <title>登录 · GUARD</title>
-  <link rel="stylesheet" href="/assets/styles.css" />
-  <link rel="stylesheet" href="/assets/access.css" />
+  <link rel="stylesheet" href="/assets/public.css" /><link rel="stylesheet" href="/assets/product.css" />
+  
 </head>
-<body class="access-page">
-  <main class="access-shell login-shell">
-    <a class="access-top-link" href="/about">产品介绍 <span aria-hidden="true">↗</span></a>
-    <div class="access-brand">
-      <a class="access-logo wordmark" href="/about" aria-label="关于 GUARD"><svg viewBox="4.74 4.9 22.56 22.6" aria-hidden="true"><path d="M23 10.5A9 9 0 1 0 25 17h-8"/></svg><span aria-hidden="true">UARD</span></a>
-    </div>
-    <form class="access-card form" id="loginForm" aria-labelledby="loginTitle">
+<body class="product-access"><!--GUARD_HEADER-->
+  <main class="wrap product-login">
+<section class="login-intro"><p class="eyebrow">YOUR OPPORTUNITY DESK</p><h1>每一条机会，<br>都有下一步。</h1><p>登录后设置关注、保存个人记录，并按已开通范围使用情报与研究。</p><a class="text-link" href="/services">先了解服务范围 →</a></section>    <form class="access-card form" id="loginForm" aria-labelledby="loginTitle">
       <h1 id="loginTitle">登录</h1>
       <label class="field"><span>用户名</span><input name="username" autocomplete="username" required /></label>
       <label class="field"><span>密码</span><input name="password" type="password" autocomplete="current-password" required /></label>
       <p class="form-error" id="loginError" role="alert" hidden></p>
-      <button class="btn primary" type="submit" id="loginBtn">登录</button>
+      <button class="button" type="submit" id="loginBtn">登录</button>
       <p class="access-signup">没有账号？<button class="access-text-button" id="openRegistration" type="button" aria-haspopup="dialog">申请注册</button></p>
     </form>
   </main>
-  <dialog class="access-dialog" id="registrationDialog" aria-labelledby="registrationTitle">
+  <dialog class="notice-dialog access-dialog" id="registrationDialog" aria-labelledby="registrationTitle">
     <button class="access-close" type="button" aria-label="关闭注册窗口">×</button>
     <form class="form" id="registrationForm">
       <h2 id="registrationTitle">申请注册</h2>
-      <p class="access-muted">管理员审核通过后，即可使用申请时设置的用户名和密码登录。</p>
+      <p class="access-muted">审核通过后可登录并设置关注。情报、监测和研究按需选择；提交具体需求后才进入相应的服务流程。</p>
       <div class="access-fields">
         <label class="field"><span>姓名</span><input name="display_name" autocomplete="name" maxlength="100" required autofocus /></label>
         <label class="field"><span>单位</span><input name="organization" autocomplete="organization" maxlength="160" required /></label>
@@ -36,14 +32,14 @@
       <label class="field"><span>密码</span><input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" aria-describedby="passwordHint" required /><small id="passwordHint" class="access-muted">至少 8 位。</small></label>
       <label class="field"><span>确认密码</span><input name="password_confirmation" type="password" autocomplete="new-password" minlength="8" maxlength="128" required /></label>
       <p class="form-error" id="registrationError" role="alert" hidden></p>
-      <button type="submit" class="btn primary">提交申请</button>
+      <button type="submit" class="button">提交申请</button>
     </form>
     <section class="access-success" id="registrationSuccess" hidden>
       <h2 id="registrationSuccessTitle" tabindex="-1">已收到申请</h2>
-      <p class="access-muted">审核通过后，请返回登录页使用你设置的账号和密码。</p>
-      <button class="btn primary" type="button" id="closeRegistrationSuccess">返回登录</button>
+      <p class="access-muted">审核通过后，请使用设置的账号登录工作台，设置关注或浏览公开资料。是否开通产品或提交委托由你选择。</p>
+      <button class="button" type="button" id="closeRegistrationSuccess">返回登录</button>
     </section>
   </dialog>
-  <script type="module" src="/assets/login.js"></script>
-</body>
+<!--GUARD_FOOTER-->  <script type="module" src="/assets/login.js"></script>
+<script type="module" src="/assets/site-shell.js"></script></body>
 </html>

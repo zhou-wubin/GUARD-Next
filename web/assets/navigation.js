@@ -3,7 +3,7 @@ import { can, html, mount } from './core.js';
 const modules = [
   { key: 'watch', label: '项目巡检', name: 'Watch', icon: 'M9 12l2 2 4-4M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
     links: [
-      { route: 'brief', label: '早间简报' }, { route: 'monitor', label: '项目风险监控' },
+      { route: 'project-home', label: '项目总览' }, { route: 'monitor', label: '项目巡检与风险' }, { route: 'brief', label: '早间简报' },
       { route: 'queue', label: '关系核验工作台', minimum: 'analyst', counter: 'pending' },
       { route: 'messages', label: '消息', counter: 'unread' },
     ] },
@@ -13,21 +13,22 @@ const modules = [
   { key: 'radar', label: '机会雷达', name: 'Radar', icon: 'M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5M12 12l8-8M12 12h.01',
     links: [{ route: 'radar', label: '机会总览' }, { route: 'radar-matches', label: '项目匹配' },
       { route: 'radar-procurement', label: '招标采购' }, { route: 'radar-deadlines', label: '截止日历' }] },
-  { key: 'admin', label: '管理工作台', name: 'Console', icon: 'M4 5h16v12H4zM8 21h8M12 17v4M8 9h.01M12 9h4M8 13h.01M12 13h4',
+  { key: 'admin', label: '运营后台', name: 'Operations', icon: 'M4 5h16v12H4zM8 21h8M12 17v4M8 9h.01M12 9h4M8 13h.01M12 13h4',
     minimum: 'operator', base: '/admin/', links: [
       { route: 'overview', label: '运行概览' }, { route: 'sources', label: '数据运营' },
       { route: 'rules', label: '策略与模型' }, { route: 'quality', label: '质量与审计' },
-      { route: 'push', label: '组织与集成' },
+      { route: 'client-services', label: '客户与组织' },
     ] },
 ];
 const [watch] = modules;
 const dataLinks = [
-  { route: 'events', label: '风险事件库' }, { route: 'projects', label: '我的项目' },
+  { route: 'events', label: '风险事件库' }, { route: 'projects', label: '项目台账' },
   { route: 'follows', label: '我的关注' },
 ];
-const alias = { workspace: 'brief', 'project-home': 'monitor', verify: 'queue', assess: 'queue', decisions: 'queue', 'ask-intel': 'ask' };
+const alias = { workspace: 'brief', verify: 'queue', assess: 'queue', decisions: 'queue', 'ask-intel': 'ask' };
 const sectionIcons = {
   brief: 'M12 3v2M5 7l1.5 1.5M19 7l-1.5 1.5M7 16a5 5 0 0 1 10 0M4 20h16',
+  'project-home': 'M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6',
   monitor: 'M3 12h4l3-7 4 14 3-7h4',
   projects: 'M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6',
   follows: 'M12 17.3l-6.2 3.6 1.6-7L2 9.2l7.1-.6L12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7z',
@@ -45,6 +46,7 @@ const sectionIcons = {
   sources: 'M5 19h.01M5 12a7 7 0 0 1 7 7M5 5a14 14 0 0 1 14 14',
   rules: 'M6 4v16m6-16v16m6-16v16M3 9h6m0 6h6m0-7h6',
   quality: 'M5 4h14v16H5zM8 12l3 3 5-5',
+  'client-services': 'M12 11a3 3 0 1 0 0-6a3 3 0 0 0 0 6ZM5 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2',
   push: 'M12 11a3 3 0 1 0 0-6a3 3 0 0 0 0 6ZM5 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2',
 };
 let counts = {};

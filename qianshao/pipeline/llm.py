@@ -8,7 +8,7 @@ from ..db import utcnow
 from ..models import LlmUsage
 from ..services import settings as config_store
 
-DEFAULT_MODELS = {"deepseek": "deepseek-flash", "claude": "claude-opus-5-5"}
+DEFAULT_MODELS = {"qwen": "qwen-flash", "deepseek": "deepseek-flash", "claude": "claude-opus-5-5"}
 
 # 美元 / 百万 token（2026-11 官网价）。DeepSeek 分峰谷，这里按高峰价保守估算；表里没有的模型只报 token 数
 PRICES = {
@@ -83,7 +83,11 @@ def make_llm_labeler(provider: str | None = None, session: Session | None = None
     chosen = provider or cfg["llm_provider"]
     # 后台填的模型名属于当前供应商；临时指定别的供应商时用那边的默认模型
     model = (cfg["llm_model"] if chosen == cfg["llm_provider"] else "") or DEFAULT_MODELS.get(chosen, "")
-    if chosen == "deepseek":
+    if chosen == "qwen":
+        from .qwen import QwenLabeler
+
+        inner = QwenLabeler(model=model, api_key=cfg["qwen_api_key"] or None, base_url=cfg["qwen_base_url"])
+    elif chosen == "deepseek":
         from .deepseek import DeepSeekLabeler
 
         inner = DeepSeekLabeler(model=model, api_key=cfg["deepseek_api_key"] or None)
@@ -92,7 +96,7 @@ def make_llm_labeler(provider: str | None = None, session: Session | None = None
 
         inner = ClaudeLabeler(model=model, api_key=cfg["anthropic_api_key"] or None)
     else:
-        raise ValueError(f"未知的打标模型供应商：{chosen}（可选 claude / deepseek）")
+        raise ValueError(f"未知的打标模型供应商：{chosen}（可选 qwen / claude / deepseek）")
     return BudgetedLabeler(inner, chosen, cfg["llm_daily_limit"], used)
 
 

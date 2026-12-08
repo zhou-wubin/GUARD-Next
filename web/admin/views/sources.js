@@ -24,6 +24,8 @@ function sourceForm(s = {}) {
       <label class="field"><span>抓取原文</span><select name="fetch_full_text">${options({ true: '是', false: '否（只用摘要）' }, String(s.fetch_full_text ?? true))}</select></label>
       <label class="field"><span>启用</span><select name="enabled">${options({ true: '启用', false: '停用' }, String(s.enabled ?? true))}</select></label>
     </div>
+    <label class="field"><span>公开首页展示</span><select name="public_listing">${options({ true: '公开新闻标题与来源', false: '仅登录后可见' }, String(s.public_listing ?? false))}</select>
+      <span class="hint">仅对可公开传播的 RSS 或世界银行信源开启。首页展示相关资讯的标题、时间及原文链接，不展示全文、项目或内部研判。</span></label>
     <div class="info-note">爬虫会遵守 robots.txt，并对同一域名至少间隔 2 秒请求；不绕过登录或验证码。</div>
     <p class="form-error" id="formError" hidden></p>
   </form>`;
@@ -41,6 +43,7 @@ function openForm(s, root) {
     body.interval_min = Number(body.interval_min);
     body.fetch_full_text = body.fetch_full_text === 'true';
     body.enabled = body.enabled === 'true';
+    body.public_listing = body.public_listing === 'true';
     try {
       await api(s ? `/admin/sources/${s.id}` : '/admin/sources', { method: s ? 'PUT' : 'POST', body });
       toast('已保存'); closeDrawer(); render(root);
@@ -84,7 +87,7 @@ export async function render(root) {
     <div class="card flat" style="padding:0"><div class="table-wrap"><table>
       <thead><tr><th>信源</th><th>类型</th><th>语言 / 国家</th><th>可信度</th><th>间隔</th><th>上次采集</th><th></th></tr></thead>
       <tbody>${sources.map((s) => html`<tr>
-        <td><div class="title">${s.name}</div><div class="small muted" style="word-break:break-all">${[s.url, s.query].filter(Boolean).join(' · ')}</div></td>
+        <td><div class="title">${s.name}${s.public_listing ? ' · 公开展示' : ''}</div><div class="small muted" style="word-break:break-all">${[s.url, s.query].filter(Boolean).join(' · ')}</div></td>
         <td>${m.source_kinds[s.kind]}</td>
         <td>${s.language === 'multi' ? '多语' : s.language}${s.country_hint ? ' · ' + country(s.country_hint) : ''}</td>
         <td>${m.credibility[s.credibility]}</td>

@@ -48,7 +48,8 @@ def test_login_and_logout(app):
 
 def test_pages_redirect_by_role(app):
     anon = client_as(app, None)
-    assert anon.get("/").headers["location"] == "/login?next=/"
+    assert anon.get("/").status_code == 200
+    assert "公开资讯" in anon.get("/").text
     assert anon.get("/admin/").headers["location"] == "/login?next=/admin/"
     assert anon.get("/login").status_code == 200
     assert client_as(app, "ana1").get("/admin/").headers["location"] == "/"  # 分析师进不了管理台
@@ -83,7 +84,7 @@ def test_registration_requires_admin_review(app, session):
     assert admin.post(review_url, json={"action": "approve"}).status_code == 409
     assert admin.get(queue).json() == []
     assert session.get(RegistrationRequest, application["id"]).password_hash is None
-    assert client_as(app, "team.one").get("/api/auth/me").json()["role"] == "viewer"
+    assert client_as(app, "team.one").get("/api/auth/me").json()["role"] == "client"
 
 
 def test_rejected_registration_can_be_resubmitted(app, session):

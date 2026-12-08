@@ -90,8 +90,9 @@ def review(request_id: int, body: RegistrationReview, session: Session = DB, adm
         if result.rowcount != 1:
             raise HTTPException(409, "申请已处理，请刷新")
         if approved:
-            session.add(User(username=application.username, display_name=application.display_name,
-                             password_hash=password_hash, role="viewer"))
+            customer=User(username=application.username, display_name=application.display_name,
+                          password_hash=password_hash, role="client")
+            session.add(customer)
         action = "registration.approved" if approved else "registration.rejected"
         summary = f"{'通过' if approved else '驳回'}注册申请 {application.username}"
         audit.record(session, administrator, action, "registration", request_id, summary)
