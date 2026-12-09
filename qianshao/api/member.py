@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from ..db import get_session, utcnow
-from ..models import Article, Membership, MembershipRequest, ProcurementFollow, ProcurementSearch, SavedNoticeSnapshot, Source, User
+from ..models import Article, Membership, MembershipRequest, ProcurementFollow, ProcurementSearch, SavedNoticeSnapshot, Source, User, ProcurementRevision, ProcurementUpdateRead
 from ..services import audit, auth, membership
 from .deps import current_user, require
 from .public import _procurement_item, procurement_catalog, procurement_today
@@ -62,6 +62,26 @@ def notice(session, notice_id):
 def follow_out(row):
     return {"notice_id": row.article_id, "stage": row.stage, "note": row.note,
             "updated_at": row.updated_at.isoformat()+"Z"}
+
+
+@router.get('/procurement-updates')
+def procurement_updates_feed(limit: int = Query(20, ge=1, le=100), before_id: int | None = Query(None, ge=1),
+                             user: User = Depends(member), session: Session = Depends(get_session)):
+    from ..services.procurement_updates import feed
+    return feed(session, user, limit, before_id)
+
+
+@router.put('/procurement-updates/{revision_id}/read')
+def read_procurement_update(revision_id: int, user: User = Depends(member), session: Session = Depends(get_session)):
+    from ..services.procurement_updates import context, official, reasons, visible_query
+    pair = session.execute(visible_query().where(ProcurementRevision.id == revision_id)).first()
+    if not pair or not official(pair[1]) or not reasons(pair[0], context(session, user)):
+        raise HTTPException(404, '更新不存在或不在当前关注与授权范围内')
+    row = session.get(ProcurementUpdateRead, (user.id, revision_id))
+    if row is None:
+        session.add(ProcurementUpdateRead(user_id=user.id, revision_id=revision_id))
+    session.commit()
+    return {'read': True}
 
 
 @router.get("/access")

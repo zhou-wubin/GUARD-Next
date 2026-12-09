@@ -83,3 +83,55 @@ def test_service_routes_and_shared_navigation(setup):
     home=c.get('/about').text
     assert '项目巡检 <small>WATCH' not in home
     assert '让下一步更有依据' in c.get('/procurement').text
+
+
+def test_park_research_request_preserves_public_snapshot_and_customer_isolation(setup, session, monkeypatch):
+    from qianshao.api.parks import registry
+    from qianshao.models import ClientServicePark, ClientProject
+    users, login = setup
+    a, b, op = login('a'), login('b'), login('op')
+    park_id = 'arise-ng-remo'
+    original = next(p for p in registry()['records'] if p['id'] == park_id)
+    name = original['name']
+    response = a.post('/api/member/services', json={
+        'service': 'research', 'title': 'Evaluate this candidate', 'brief': 'Confirm power and plots',
+        'park_id': park_id,
+    })
+    assert response.status_code == 201
+    created = response.json()
+    ident = created['id']
+    assert created['park']['park_id'] == park_id
+    snapshot = created['park']['snapshot']
+    assert snapshot['name'] == name
+    assert snapshot['standardized']['areas'][0]['value_ha'] is None
+    assert not {'sources', 'source_ids', 'observations', 'notes', 'url'} & snapshot.keys()
+    assert created['project_id'] is None
+    assert session.scalar(select(ClientProject).where(ClientProject.user_id == users['a'].id)) is None
+    assert session.get(ClientServicePark, ident).park_id == park_id
+    assert a.get('/api/member/procurement').status_code == 403
+    monkeypatch.setitem(original, 'name', 'Updated public park name')
+    mine = a.get(f'/api/member/services/{ident}').json()
+    assert mine['park']['snapshot']['name'] == name  # Submitted context must not change with the registry.
+    assert op.get(f'/api/admin/client-services/{ident}').json()['park'] == mine['park']
+    assert b.get(f'/api/member/services/{ident}').status_code == 404
+    assert b.get('/api/member/services').json()['items'] == []
+
+
+def test_invalid_park_context_creates_no_service_or_relation(setup, session):
+    from qianshao.models import ClientServicePark
+    _, login = setup
+    a = login('a')
+    body = {'service': 'research', 'title': 'Selection', 'brief': 'Need assessment'}
+    assert a.post('/api/member/services', json=body | {'park_id': 'missing-park'}).status_code == 404
+    for value in ['', '../private', 'https://invalid.example', 'a' * 101]:
+        assert a.post('/api/member/services', json=body | {'park_id': value}).status_code == 422
+    assert session.scalar(select(ClientServiceRequest)) is None
+    assert session.scalar(select(ClientServicePark)) is None
+
+
+def test_existing_service_without_park_stays_usable(setup):
+    _, login = setup
+    a = login('a')
+    created = create(a)
+    assert created['park'] is None
+    assert a.get(f"/api/member/services/{created['id']}").json()['park'] is None

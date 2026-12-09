@@ -553,6 +553,15 @@ class ClientServiceRequest(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
+class ClientServicePark(Base):
+    """A submitted selection and its public snapshot, independent of a client project."""
+    __tablename__ = "client_service_parks"
+    request_id: Mapped[int] = mapped_column(ForeignKey("client_service_requests.id"), primary_key=True)
+    park_id: Mapped[str] = mapped_column(String(100), index=True)
+    snapshot: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class ClientServiceMessage(Base):
     __tablename__ = "client_service_messages"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -638,3 +647,21 @@ class SavedNoticeSnapshot(Base):
     article_id: Mapped[int] = mapped_column(ForeignKey("articles.id"), primary_key=True)
     data: Mapped[dict] = mapped_column(JSON, default=dict)
     saved_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class ProcurementRevision(Base):
+    """Observed official notice changes; not a verified customer project impact."""
+    __tablename__ = "procurement_revisions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    article_id: Mapped[int] = mapped_column(ForeignKey("articles.id", ondelete="CASCADE"), index=True)
+    before: Mapped[dict] = mapped_column(JSON, default=dict)
+    after: Mapped[dict] = mapped_column(JSON)
+    changed_fields: Mapped[list] = mapped_column(JSON, default=list)
+    observed_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class ProcurementUpdateRead(Base):
+    __tablename__ = "procurement_update_reads"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    revision_id: Mapped[int] = mapped_column(ForeignKey("procurement_revisions.id", ondelete="CASCADE"), primary_key=True)
+    read_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

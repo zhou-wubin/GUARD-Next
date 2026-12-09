@@ -44,8 +44,35 @@ def _wants_full_text(source: Source, item: RawItem, prelim) -> bool:
 def ingest_item(session: Session, source: Source, item: RawItem, client: PoliteClient,
                 labeler, stats: dict) -> tuple[Event, str] | None:
     h = url_hash(item.url)
-    if session.scalar(select(Article.id).where(Article.url_hash == h)) is not None:
+    existing = session.scalar(select(Article).where(Article.url_hash == h))
+    if existing is not None:
+        from ..services import procurement_updates
+        # Only this official adapter can revise its own structured records. Human edits remain locked.
+        if (existing.source_id == source.id and procurement_updates.official(source)
+                and existing.labeler != 'human'):
+            before = procurement_updates.snapshot(existing, source)
+            labels = apply_preset(rule_label(item.title, item.summary, item.published_at, source.country_hint), item.preset)
+            candidate = Article(id=existing.id, title=item.title[:500], summary=item.summary, url=existing.url,
+                labels=labels.to_json(), labeler=labels.labeler, relevant=labels.relevant,
+                published_at=item.published_at, fetched_at=utcnow())
+            after = procurement_updates.snapshot(candidate, source)
+            if before and after:
+                if all(before.get(key) == after.get(key) for key in procurement_updates.FIELDS):
+                    return None  # Keep an existing translation when the official content has not changed.
+                existing.fetched_at = utcnow()
+                existing.title, existing.summary = item.title[:500], item.summary
+                existing.published_at, existing.language = item.published_at, item.language
+                existing.labels, existing.labeler = labels.to_json(), labels.labeler
+                existing.content_hash = content_hash(item.summary)
+                procurement_updates.record(session, existing, source, before)
+        # A notice revision is not an automatically verified project impact or a new event.
         return None
+
+    if source.kind == 'worldbank' and item.preset:
+        from ..api.public import procurement_today
+        deadline = item.preset.get('opp_deadline')
+        if item.preset.get('opp_stage') == 'tendering' and deadline and deadline < procurement_today().isoformat():
+            return None
 
     title, summary, content = item.title, item.summary, ""
     published, language = item.published_at, item.language
@@ -78,6 +105,8 @@ def ingest_item(session: Session, source: Source, item: RawItem, client: PoliteC
     )
     session.add(article)
     session.flush()
+    from ..services import procurement_updates
+    procurement_updates.record(session, article, source)
     stats["new_articles"] += 1
     if not labels.relevant:
         return None

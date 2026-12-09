@@ -9,7 +9,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from ..db import get_session, utcnow
-from ..models import ClientServiceMessage, ClientServiceRequest, ClientProjectService, User
+from ..models import ClientServiceMessage, ClientServiceRequest, ClientServicePark, ClientProjectService, User
 from ..services import audit
 from .deps import current_user, require
 
@@ -32,6 +32,8 @@ class NewRequest(BaseModel):
     brief: Text = Field(max_length=3000)
     notice_id: int | None = Field(None, ge=1)
     project_id: int | None = Field(None, ge=1)
+    park_id: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100,
+                                            pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")] | None = None
 
 class RevisionIn(BaseModel):
     revision: int = Field(ge=1)
@@ -78,7 +80,10 @@ def add_message(session,row,user,body,role):
 def detail_out(session,row,internal=False):
     messages=session.scalars(select(ClientServiceMessage).where(ClientServiceMessage.request_id==row.id).order_by(ClientServiceMessage.id).limit(200))
     project_id=session.scalar(select(ClientProjectService.project_id).where(ClientProjectService.request_id==row.id))
-    return output(row,internal)|{"project_id":project_id,"messages":[{"id":m.id,"role":m.author_role,"body":m.body,"created_at":stamp(m.created_at)} for m in messages]}
+    park = session.get(ClientServicePark, row.id)
+    return output(row,internal)|{"project_id":project_id,
+            "park": ({"park_id": park.park_id, "snapshot": park.snapshot, "saved_at": stamp(park.created_at)} if park else None),
+            "messages":[{"id":m.id,"role":m.author_role,"body":m.body,"created_at":stamp(m.created_at)} for m in messages]}
 
 @router.get("")
 def mine(user: User=Depends(current_user),session: Session=Depends(get_session)):
@@ -99,10 +104,19 @@ def create(body: NewRequest,user: User=Depends(current_user),session: Session=De
     if body.project_id:
         from .client_projects import owned
         owned(session,body.project_id,user)
-    row=ClientServiceRequest(user_id=user.id,**body.model_dump(exclude={'project_id'}));session.add(row);session.flush()
+    park_snapshot = None
+    if body.park_id:
+        from .parks import detail as park_detail
+        park = park_detail(body.park_id)
+        # Server-selected whitelist; never persist raw evidence from the registry or a client payload.
+        park_snapshot = {k: park[k] for k in ('id', 'name', 'country_iso2', 'country_zh', 'location_text',
+                                            'entity_type', 'operator_name', 'status_summary', 'standardized', 'reviewed_at')}
+    row=ClientServiceRequest(user_id=user.id,**body.model_dump(exclude={'project_id', 'park_id'}));session.add(row);session.flush()
     if body.project_id:session.add(ClientProjectService(request_id=row.id,project_id=body.project_id))
+    if park_snapshot is not None:
+        session.add(ClientServicePark(request_id=row.id, park_id=body.park_id, snapshot=park_snapshot))
     audit.record(session,user,"service.create","client_service",row.id,"提交客户需求")
-    session.commit();return output(row)
+    session.commit();return detail_out(session, row)
 
 @router.get("/{ident}")
 def detail(ident:int,user: User=Depends(current_user),session: Session=Depends(get_session)):
