@@ -35,9 +35,8 @@ def test_historical_candidates_are_opt_in_and_details_have_no_scores(session):
     assert len(full['countries'])==54 and not full['coverage_complete']
     p=c.get('/api/public/parks/arise-ng-remo').json()
     assert p['fit_score'] is None and set(p['commercial_terms'].values())=={None}
-    assert len([o for o in p['observations'] if o['field']=='area'])>=3
-    assert 'ng_operational' in {s['id'] for s in p['sources']}
-    assert all(s['url'].startswith('https://') for s in p['sources'])
+    assert p['standardized']['areas'][0]['value_ha'] is None
+    assert not {'sources', 'source_ids', 'source_count', 'observations', 'notes'} & p.keys()
     assert c.get('/api/public/parks/missing-park').status_code==404
     assert 'data_access_notes' not in p and 'country_coverage' not in p
     assert c.get('/data/parks_public.json').status_code==404
@@ -58,3 +57,39 @@ def test_client_accounts_can_use_public_directory_without_new_entitlements(sessi
     assert c.get('/api/public/parks').status_code==200
     assert c.get('/api/public/parks/arise-ng-remo').status_code==200
     assert c.get('/api/projects').status_code==403
+
+
+def test_all_public_records_exclude_raw_provenance(session):
+    import json
+    c = TestClient(create_app())
+    forbidden = {'sources', 'source_ids', 'source_count', 'source_id', 'observations', 'notes', 'locator', 'url'}
+    def check(value):
+        if isinstance(value, dict):
+            assert not forbidden.intersection(value)
+            for child in value.values():
+                check(child)
+        elif isinstance(value, list):
+            for child in value:
+                check(child)
+        elif isinstance(value, str):
+            assert 'http://' not in value and 'https://' not in value
+    check(c.get('/api/public/parks?include_history=true').json())
+    for record in registry()['records']:
+        result = c.get('/api/public/parks/' + record['id'])
+        assert result.status_code == 200
+        check(result.json())
+    assert any(p['source_ids'] for p in registry()['records'])
+
+
+def test_area_normalization_preserves_scope_and_withholds_conflicts():
+    from qianshao.api.park_standardization import normalized_areas, standardized
+    records = {p['id']: p for p in registry()['records']}
+    assert {a['scope'] for a in normalized_areas(records['arise-ga-ikolo'])} == {'developed', 'green'}
+    assert {a['scope'] for a in normalized_areas(records['arise-tg-pia'])} == {'total', 'phase'}
+    assert normalized_areas(records['arise-ng-remo'])[0]['value_ha'] is None
+    assert normalized_areas(records['guard-ng-ajaokuta-economic-city-ftz']) == []
+    sample = {'id': 'test', 'observations': [{'field': 'area', 'unit': 'acre', 'value': 100, 'scope': 'Phase1'}]}
+    assert normalized_areas(sample)[0]['value_ha'] == 40.4686
+    assert normalized_areas(sample)[0]['scope'] == 'phase'
+    assert standardized({'status_summary': 'NEPZA列非运营名录'})['status_code'] == 'non_operational'
+    assert standardized({'reviewed_at': 'unknown'})['reviewed_at'] is None
