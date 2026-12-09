@@ -24,6 +24,7 @@ from .entitlements import router as entitlements_router
 from .workspace import router as workspace_router
 from .routes import router
 from .pages import page as html_page
+from .parks import router as parks_router
 
 FRONT_PAGES = {"/", "/index.html"}
 ADMIN_PAGES = {"/admin", "/admin/", "/admin/index.html"}
@@ -116,6 +117,11 @@ def create_app() -> FastAPI:
     def procurement_page():
         return html_page("procurement.html")
 
+    @app.get("/parks", include_in_schema=False)
+    @app.get("/parks/{park_id}", include_in_schema=False)
+    def parks_page():
+        return html_page("parks.html")
+
     @app.get("/member", include_in_schema=False)
     def member_page():
         return html_page("member.html")
@@ -155,6 +161,7 @@ def create_app() -> FastAPI:
     app.include_router(auth_router)
     app.include_router(registration_router)
     app.include_router(public_router)
+    app.include_router(parks_router)
     app.include_router(decision_router)
     app.include_router(ask_router)
     app.include_router(knowledge_router)
