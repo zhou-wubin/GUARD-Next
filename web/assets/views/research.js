@@ -83,7 +83,7 @@ function transcript() {
 }
 
 export function render(root, params) {
-  mount(root, html`<section class="ask-chat" aria-labelledby="askTitle">
+  mount(root, html`<div class="guard-research-layout"><aside class="card guard-research-sources" aria-labelledby="researchSourcesTitle"><h2 id="researchSourcesTitle">研究依据</h2><div id="researchSources"><p class="small muted">提出问题后，这里将展示检索到的资料摘录。</p></div></aside><section class="ask-chat" aria-labelledby="askTitle">
     <header class="ask-chat-head">
       <h1 id="askTitle">Guard Ask</h1>
       <div class="actions">${can('admin') ? html`<a href="/admin/#/knowledge" class="btn ghost sm">知识库</a>` : ''}
@@ -96,7 +96,7 @@ export function render(root, params) {
       <textarea name="question" aria-label="输入问题" placeholder="输入问题，或继续追问…" rows="2" minlength="2" maxlength="500" required>${params.q || ''}</textarea>
       <div class="ask-input-actions">
         <details class="ask-options"><summary>回答设置</summary><div class="ask-options-panel">
-          <label class="inline-check"><input name="use_model" type="checkbox" /> 用 DeepSeek 整理</label>
+          <label class="inline-check"><input name="use_model" type="checkbox" /> 使用已配置模型整理</label>
           <label class="inline-check"><input name="use_web" type="checkbox" /> 补搜官方网站</label>
           <p class="small muted">模型整理会发送这条问题和公开资料摘录。官网搜索只发送匹配到的公开主题词。</p>
         </div></details>
@@ -106,7 +106,7 @@ export function render(root, params) {
     <div class="ask-examples" id="askExamples" aria-label="示例问题" ${conversation.length ? 'hidden' : ''}>${examples.map((example) => html`
       <button class="btn" type="button" data-example="${example}">${example} <span aria-hidden="true">↗</span></button>`)}</div>
     </div>
-  </section>`);
+  </section></div>`);
   const form = root.querySelector('#askChatForm');
   const log = root.querySelector('#askLog');
   const input = form.elements.question;
@@ -117,6 +117,9 @@ export function render(root, params) {
   const sync = (scroll = false) => {
     if (!log.isConnected) return;
     mount(log, transcript());
+    const latest = [...conversation].reverse().find(t => t.data)?.data;
+    const sources = root.querySelector("#researchSources");
+    if (sources) mount(sources, latest?.research?.evidence?.length ? html`<div class="ask-citations">${latest.research.evidence.map(sourceCard)}</div>` : latest?.intel?.evidence?.length ? evidenceList(latest.intel.evidence) : html`<p class="small muted">${latest ? "本轮没有返回可展示的依据。" : "提出问题后，这里将展示检索到的资料摘录。"}</p>`);
     log.hidden = conversation.length === 0 && !error;
     welcome.hidden = prompts.hidden = conversation.length > 0;
     submit.disabled = pending;
@@ -144,6 +147,12 @@ export function render(root, params) {
     const link = event.target.closest('[data-jump]');
     if (!link) return;
     const sources = link.closest('.ask-reply').querySelector('[data-sources]');
+    if (!sources) return;
+    const side = root.querySelector("#researchSources");
+    const reply = link.closest(".ask-reply");
+    const lastReply = [...log.querySelectorAll(".ask-reply")].at(-1);
+    const sideSource = reply === lastReply ? [...(side?.querySelectorAll("[data-citation]") || [])].find(row => row.dataset.citation === link.dataset.jump) : null;
+    if (sideSource) { const detail = sideSource.querySelector("details"); detail.open = true; detail.querySelector("summary").focus(); return; }
     const source = [...sources.querySelectorAll('[data-citation]')].find((row) => row.dataset.citation === link.dataset.jump);
     if (!source) return;
     sources.open = true;
