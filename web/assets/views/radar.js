@@ -37,6 +37,26 @@ function card(e) {
   </article>`;
 }
 
+function opportunityTable(items) {
+  return html`<div class="guard-radar-table-wrap" tabindex="0" role="region" aria-label="商机结果表格">
+    <table class="guard-radar-table">
+      <thead><tr><th scope="col">商机 / 公告</th><th scope="col">国家 · 行业</th><th scope="col">采购方 / 金额</th><th scope="col">截止日期</th><th scope="col">匹配度</th><th scope="col">操作</th></tr></thead>
+      <tbody>${items.map(e => {
+        const [label, variant] = MATCH[e.match.level] || MATCH.low;
+        const d = e.detail || {};
+        return html`<tr>
+          <td><a class="guard-radar-title" href="#/events?id=${e.id}">${e.title}</a>
+            <div class="small muted">${fmtDate(e.event_date)} · ${zh('opportunity_types', e.opportunity_type) || '机会信号'} ${dataBadge(e.data_status)}</div></td>
+          <td>${(e.countries?.length ? e.countries : [e.country]).map(country).join('、')}<div class="small muted">${industry(e.industry)}</div></td>
+          <td>${d.issuer || '未披露'}<div class="small muted">${d.amount || '金额未披露'}</div></td>
+          <td>${d.deadline ? deadline(d) : html`<span class="muted">未披露</span>`}</td>
+          <td>${badge(label, variant)}<div class="small muted">${(e.match.reasons || []).join('；')}</div></td>
+          <td><a class="btn sm" href="#/events?id=${e.id}">核验详情</a></td>
+        </tr>`;
+      })}</tbody>
+    </table></div>`;
+}
+
 function barList(rows, max = Math.max(1, ...rows.map(([, n]) => n))) {
   if (!rows.length) return html`<p class="muted small">没有数据。</p>`;
   return html`<ul class="bar-list">${rows.map(([label, n]) => html`<li><span class="label">${label}</span>
@@ -89,8 +109,10 @@ export async function render(root, params) {
   } : d.totals;
   const focusOnly = d.scope === 'focus';
   const items = d.items;
-  const page = Math.min(pageNumber(params.page), Math.max(1, Math.ceil(items.length / PAGE_SIZE)));
-  const visible = items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const tableMode = !deadlines && params.layout !== 'cards';
+  const pageSize = tableMode ? 20 : PAGE_SIZE;
+  const page = Math.min(pageNumber(params.page), Math.max(1, Math.ceil(items.length / pageSize)));
+  const visible = items.slice((page - 1) * pageSize, page * pageSize);
   const m = state.meta;
   const filtered = t.shown !== t.all;
   const byCountry = d.by_country.map(([iso, n]) => [country(iso), n]);
@@ -119,14 +141,15 @@ export async function render(root, params) {
     </form></div>
     <div class="info-note">${d.rule}${keyword ? " · 关键词检索当前时间与范围内的已入库机会；右侧分布随结果变化，上方统计保持原口径。" : ""}</div>
 
-    <div class="radar-layout">
+    <div class="radar-layout ${tableMode ? 'guard-radar-wide' : ''}">
       <section>
         <div class="section-head"><h2>${keyword ? `搜索结果 ${items.length} 条` : matching ? `匹配机会 ${items.length} 条` : `共 ${items.length} 条`}</h2>
           <span class="muted">${deadlines ? '按公告截止日排序' : '高匹配在前；同级先看快截止的'}</span></div>
-        ${visible.length ? deadlines ? deadlineGroups(visible) : html`<div class="list">${visible.map(card)}</div>`
+        ${!deadlines ? html`<div class="guard-radar-viewbar" role="group" aria-label="结果视图"><button class="btn sm" type="button" data-layout="table" aria-pressed="${tableMode}">表格</button><button class="btn sm" type="button" data-layout="cards" aria-pressed="${!tableMode}">卡片</button><span class="small muted">每页 ${pageSize} 条</span></div>` : ''}
+        ${visible.length ? deadlines ? deadlineGroups(visible) : tableMode ? opportunityTable(visible) : html`<div class="list">${visible.map(card)}</div>`
         : html`<div class="card flat">${empty(deadlines ? '暂无有明确截止日期的有效公告' : '没有符合条件的机会信号',
           keyword ? '试试其他关键词，或重置筛选。' : deadlines || filtered ? '可以扩大公告时间范围或调整国家筛选。' : '可以调整范围，或在管理工作台补充招标和投资新闻信源。')}</div>`}
-        ${pageLinks(route, params, page, PAGE_SIZE, items.length)}
+        ${pageLinks(route, params, page, pageSize, items.length)}
       </section>
       <aside class="radar-side">
         <section class="card viz-root"><div class="section-head"><h2>按国家</h2></div>
@@ -138,10 +161,16 @@ export async function render(root, params) {
       </aside>
     </div>`);
 
+  root.querySelectorAll('[data-layout]').forEach(button => button.addEventListener('click', () => {
+    const next = { ...params, layout: button.dataset.layout };
+    delete next.page;
+    navigate(route, next);
+  }));
   const form = root.querySelector('#filters');
   const apply = () => {
     const next = Object.fromEntries([...new FormData(form)].filter(([k, v]) => v && k !== 'focus'));
     if (next.q) next.q = next.q.trim();
+    if (params.layout === 'cards') next.layout = 'cards';
     navigate(route, form.elements.focus.checked && !next.country ? { ...next, scope: 'focus' } : next);
   };
   form.addEventListener('submit', (event) => { event.preventDefault(); apply(); });
