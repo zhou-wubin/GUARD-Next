@@ -74,6 +74,8 @@ export async function render(root, params) {
   if (procurement || deadlines) query.set('view', procurement ? 'procurement' : 'deadlines');
   ['country', 'industry', 'type', 'stage'].forEach((k) => params[k] && query.set(k, params[k]));
   if (matching || params.mine === '1') query.set('mine', 'true');
+  const keyword = String(params.q || '').trim().slice(0, 200);
+  if (keyword) query.set('q', keyword);
   const d = await api('/radar?' + query);
   const t = matching ? {
     all: d.items.length,
@@ -86,14 +88,7 @@ export async function render(root, params) {
     with_amount: d.items.filter((e) => e.detail.amount).length,
   } : d.totals;
   const focusOnly = d.scope === 'focus';
-  const keyword = String(params.q || '').trim().slice(0, 200);
-  const terms = keyword.toLocaleLowerCase().split(/\s+/).filter(Boolean);
-  const items = d.items.filter((e) => {
-    const haystack = [e.title, e.summary, e.detail?.issuer, e.detail?.amount,
-      country(e.country), industry(e.industry), ...(e.countries || []).map(country)]
-      .filter(Boolean).join(' ').toLocaleLowerCase();
-    return terms.every((term) => haystack.includes(term));
-  });
+  const items = d.items;
   const page = Math.min(pageNumber(params.page), Math.max(1, Math.ceil(items.length / PAGE_SIZE)));
   const visible = items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const m = state.meta;
@@ -122,7 +117,7 @@ export async function render(root, params) {
       <label class="inline-check"><input type="checkbox" name="focus" value="1" ${focusOnly ? raw('checked') : ''} ${params.country ? raw('disabled') : ''} />只看湖南重点国</label>
       ${!matching ? html`<label class="inline-check"><input type="checkbox" name="mine" value="1" ${params.mine === '1' ? raw('checked') : ''} />只看与我相关</label>` : ''}
     </form></div>
-    <div class="info-note">${d.rule}${keyword ? " · 关键词仅检索当前返回的机会；上方统计及右侧分布不随关键词变化。" : ""}</div>
+    <div class="info-note">${d.rule}${keyword ? " · 关键词检索当前时间与范围内的已入库机会；右侧分布随结果变化，上方统计保持原口径。" : ""}</div>
 
     <div class="radar-layout">
       <section>
