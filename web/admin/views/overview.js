@@ -6,7 +6,7 @@ export async function render(root) {
   const o = await api('/admin/overview');
   const llm = o.llm;
   mount(root, html`
-    <div class="page-head"><div><h1>概览</h1><p>采集、打标、推送的运行状态。数字按服务器所在时区的今天统计。</p></div>
+    <div class="page-head"><div><h1>数据运营控制中心</h1><p>采集、打标、推送的运行状态。数字按服务器所在时区的今天统计。</p></div>
       <div class="right"><a class="btn primary" href="#/tasks">去采集与任务</a></div></div>
 
     ${o.worker.stale ? html`<div class="rule-note"><b>定时采集没有在跑：</b>${o.worker.last_scheduled_run
@@ -18,9 +18,15 @@ export async function render(root) {
       <div class="kpi brand"><span>启用信源</span><b>${o.sources.enabled}</b><small>共 ${o.sources.total} 个 · 异常 ${o.sources.error} 个</small></div>
       <div class="kpi"><span>今日新文章</span><b>${o.today.articles}</b><small>其中判为相关 ${o.today.relevant} 篇</small></div>
       <div class="kpi blue"><span>今日新事件</span><b>${o.today.events}</b><small>新提醒 ${o.today.alerts} 条</small></div>
-      <div class="kpi amber"><span>今日大模型调用</span><b>${llm.calls}</b><small>${llm.enabled ? `${llm.provider === 'deepseek' ? 'DeepSeek' : 'Claude'} · 约 $${llm.cost_usd}${llm.daily_limit ? ` · 上限 ${llm.daily_limit}` : ''}` : '未开启，只用规则打标'}</small></div>
+      <div class="kpi amber"><span>今日大模型调用</span><b>${llm.calls}</b><small>${llm.enabled ? `${llm.provider || '已配置模型'} · 约 $${llm.cost_usd}${llm.daily_limit ? ` · 上限 ${llm.daily_limit}` : ''}` : '未开启，只用规则打标'}</small></div>
     </div>
 
+    <section class="card"><div class="section-head"><h2>数据流水线</h2><span class="muted">今日累计 · 各节点为不同统计口径</span></div><div class="kpis">
+      <a class="kpi" href="#/sources"><span>信源接入</span><b>${o.sources.enabled}</b><small>异常 ${o.sources.error}</small></a>
+      <a class="kpi" href="#/tasks"><span>文章采集</span><b>${o.today.articles}</b><small>相关 ${o.today.relevant}</small></a>
+      <a class="kpi" href="#/tasks"><span>事件处理</span><b>${o.today.events}</b><small>模型调用 ${llm.calls}</small></a>
+      <a class="kpi" href="#/push"><span>提醒交付</span><b>${o.today.alerts}</b><small>查看推送设置</small></a>
+    </div></section>
     <div class="grid-2">
       <section class="card"><div class="section-head"><h2>当前任务</h2></div>
         ${o.job.running ? html`<p><span class="status-dot running"></span>「${o.job.running}」运行中，开始于 ${fmtDate(o.job.started_at, true)}</p>`
