@@ -1,4 +1,4 @@
-import { api, can, dataBadge, fmtDate, html, mount } from '../app.js';
+import { api, can, country, dataBadge, fmtDate, html, mount } from '../app.js';
 import { decisionList } from './decisions.js';
 
 const DATE = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' });
@@ -40,9 +40,10 @@ function queuePanel(items) {
 
 export async function render(root) {
   const staff = can('analyst');
-  const [stats, records, published, drafts, candidates] = await Promise.all([
+  const [stats, records, published, drafts, candidates, opportunities] = await Promise.all([
     api('/stats'), api('/v1/decisions?limit=6'), api('/v1/decisions?publication=published&limit=20'),
     staff ? api('/v1/decisions?publication=draft&limit=100') : [], staff ? api('/v1/assessment-candidates') : [],
+    api('/radar?days=90&view=deadlines').catch(() => null),
   ]);
   const direct = published.filter((d) => d.status === 'published' && d.review?.outcome === 'confirmed');
   const recent = records.filter((d) => !direct.some((entry) => entry.decision_id === d.decision_id)).slice(0, 4);
@@ -70,11 +71,11 @@ export async function render(root) {
     <header class="work-heading">
       <div>
         <time class="work-date" datetime="${now.toISOString()}">${DATE.format(now)}</time>
-        <h1>今日巡检</h1>
+        <h1>我的业务工作台</h1>
         <p>${lastRun?.finished_at ? '最近采集 ' + fmtDate(lastRun.finished_at, true) : lastRun ? '采集尚未结束' : '暂无采集记录'}</p>
       </div>
       <div class="work-heading-actions">
-        <a class="btn" href="#/brief">早间简报</a>
+        <a class="btn" href="#/radar">发现商机</a><a class="btn" href="#/brief">早间简报</a>
         ${staff ? html`<a class="btn primary" href="#/assess">发起研判 <span aria-hidden="true">→</span></a>` : ''}
       </div>
     </header>
@@ -94,6 +95,9 @@ export async function render(root) {
           : html`<div class="card flat work-empty"><p>暂无已发布的当前直接影响</p></div>`}
       </section>
     </div>
+    <section class="card flat work-recent"><div class="work-panel-head"><h2>采购截止日历</h2><a href="#/radar-deadlines">查看完整日历 →</a></div>
+      ${opportunities === null ? html`<p class="muted">暂时无法读取采购日历，请稍后重试。</p>` : opportunities.items.length ? html`<div class="work-feed">${opportunities.items.slice(0,5).map(e => html`<article class="work-task"><div class="work-task-copy"><div class="small muted">${country(e.country)} · ${e.detail.deadline} · 剩 ${e.detail.days_left} 天 ${dataBadge(e.data_status)}</div><h3><a href="#/events?id=${e.id}">${e.title}</a></h3></div><a class="btn sm" href="#/events?id=${e.id}">核验</a></article>`)}</div>` : html`<p class="muted">当前90天公告范围内暂无有效截止日期。</p>`}
+      <p class="small muted">当前为共享商机库日历，并非个人订阅。以原公告为准。</p></section>
     ${recent.length ? html`<section class="card flat work-recent"><div class="work-panel-head"><h2>近期其他研判</h2></div>
       ${decisionList(recent, { showEmpty: false })}</section>` : ''}`);
 }
