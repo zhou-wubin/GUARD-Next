@@ -40,9 +40,10 @@ function queuePanel(items) {
 
 export async function render(root) {
   const staff = can('analyst');
-  const [stats, records, published, drafts, candidates] = await Promise.all([
+  const [stats, records, published, drafts, candidates, deadlines] = await Promise.all([
     api('/stats'), api('/v1/decisions?limit=6'), api('/v1/decisions?publication=published&limit=20'),
     staff ? api('/v1/decisions?publication=draft&limit=100') : [], staff ? api('/v1/assessment-candidates') : [],
+    api('/radar?view=deadlines&days=90'),
   ]);
   const direct = published.filter((d) => d.status === 'published' && d.review?.outcome === 'confirmed');
   const recent = records.filter((d) => !direct.some((entry) => entry.decision_id === d.decision_id)).slice(0, 4);
@@ -70,7 +71,7 @@ export async function render(root) {
     <header class="work-heading">
       <div>
         <time class="work-date" datetime="${now.toISOString()}">${DATE.format(now)}</time>
-        <h1>今日巡检</h1>
+        <h1>业务工作台</h1>
         <p>${lastRun?.finished_at ? '最近采集 ' + fmtDate(lastRun.finished_at, true) : lastRun ? '采集尚未结束' : '暂无采集记录'}</p>
       </div>
       <div class="work-heading-actions">
@@ -99,6 +100,6 @@ export async function render(root) {
   const columns=root.querySelector('.work-columns');
   if(staff)columns.classList.add('guard-staff-columns');
   const history=root.querySelector('.work-recent');
-  if(history)columns.append(history);
-  else{const panel=document.createElement('section');panel.className='card flat';mount(panel,html`<div class="work-panel-head"><h2>资料与记录</h2></div><p class="muted">当前暂无其他近期研判。</p><div class="actions"><a class="btn sm" href="#/atlas">研究国家</a><a class="btn sm" href="#/radar">查找机会</a><a class="btn sm" href="#/ask">提出问题</a></div>`);columns.append(panel);}
+  const panel=document.createElement('section');panel.className='work-deadlines';mount(panel,html`<div class="work-panel-head"><h2>近期截止</h2><a href="#/radar-deadlines">截止日历 →</a></div><div class="work-feed">${deadlines.items.slice(0,4).map(event=>html`<article class="work-deadline-item"><time datetime="${event.detail.deadline}"><b>${event.detail.deadline.slice(-2)}</b><span>${event.detail.deadline.slice(5,7)} 月</span></time><div><a href="#/events?id=${event.id}">${event.title}</a><p>${event.detail.days_left} 天后截止 ${dataBadge(event.data_status)}</p></div></article>`)}</div>${!deadlines.items.length?html`<div class="card flat work-empty"><p>当前暂无有明确日期的有效公告。</p></div>`:''}`);columns.append(panel);
+  if(history)root.append(history);
 }

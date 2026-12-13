@@ -30,6 +30,7 @@ const dataLinks = [
 ];
 const alias = { verify: 'queue', assess: 'queue', decisions: 'queue', 'ask-intel': 'ask' };
 const sectionIcons = {
+  workspace: 'M4 4h6v7H4zM14 4h6v4h-6zM4 15h6v5H4zM14 12h6v8h-6z',
   brief: 'M12 3v2M5 7l1.5 1.5M19 7l-1.5 1.5M7 16a5 5 0 0 1 10 0M4 20h16',
   'project-home': 'M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6',
   monitor: 'M3 12h4l3-7 4 14 3-7h4',
@@ -90,8 +91,9 @@ function childLinks(item, selected, current) {
 export function updateNavigation(route, adminSection) {
   const selected = adminSection || alias[route] || route;
   const isAsk = selected === 'ask';
+  document.body.dataset.module = selected.startsWith('atlas')?'atlas':selected;
   const active = modules.find((item) => item.links.some((link) => link.route === selected)) || watch;
-  const groups = isAsk ? [] : [active];
+  const groups = [active];
   if (active === watch) groups.push({ caption: 'Data · 数据', links: dataLinks });
   const items = modules.filter((item) => !item.minimum || can(item.minimum));
   const primary = document.getElementById('moduleNavigation');
@@ -103,7 +105,7 @@ export function updateNavigation(route, adminSection) {
   document.body.classList.toggle('ask-page', isAsk);
   context.textContent = active?.label || '';
   function placeModules() {
-    const topbar = narrow.matches || document.body.classList.contains('ask-page');
+    const topbar = narrow.matches;
     const target = topbar ? picker : primary.parentElement;
     const focused = document.activeElement;
     const moved = primaryModules.parentElement !== target;
@@ -134,7 +136,7 @@ export function updateNavigation(route, adminSection) {
   const key = [active?.key, selected, route === selected, ...items.map((item) => item.key)].join(':');
   if (primary.dataset.navigation === key) return;
   primary.dataset.navigation = key;
-  brand.hidden = isAsk;
+  brand.hidden = false;
   if (active) mount(brand, html`<span>${active.name}</span><strong>${active.label}</strong>`);
   const focused = document.activeElement;
   const containers = [primary, secondary, primaryModules];

@@ -2,11 +2,18 @@ import { api, fmtDate, html, mount } from '../admin.js';
 
 const STATUS = { ok: '成功', partial: '部分失败', error: '失败', running: '运行中' };
 
+function productionChart(rows) {
+  if(!rows.length)return html`<div class="card flat"><p class="muted">暂无采集产出记录。</p></div>`;
+  const runs=rows.slice(0,14).reverse(),max=Math.max(1,...runs.map(row=>row.new_articles));
+  return html`<section class="card console-output"><div class="section-head"><h2>采集产出</h2><span class="muted">最近 ${runs.length} 次任务</span><div class="console-chart-legend"><span>入库文章</span><span>相关内容</span></div></div>
+    <div class="console-bars" role="img" aria-label="最近采集任务的入库文章及相关内容数量">${runs.map(row=>html`<div class="console-bar-column"><div class="console-bar-pair"><span style="height:${Math.max(1,row.new_articles/max*100)}%" title="入库文章 ${row.new_articles}"></span><span style="height:${Math.max(1,row.relevant/max*100)}%" title="相关内容 ${row.relevant}"></span></div><small>${fmtDate(row.started_at).slice(5)}</small></div>`)}</div><p class="small muted">统计单位为每次采集任务；具体数值可在下方记录表核对。</p></section>`;
+}
+
 export async function render(root) {
   const o = await api('/admin/overview');
   const llm = o.llm;
   mount(root, html`
-    <div class="page-head"><div><h1>数据工厂</h1><p>采集、打标、推送的运行状态。数字按服务器所在时区的今天统计。</p></div>
+    <div class="page-head"><div><h1>数据运营中台</h1><p>采集、打标、推送的运行状态。数字按服务器所在时区的今天统计。</p></div>
       <div class="right"><a class="btn primary" href="#/tasks">去采集与任务</a></div></div>
 
     ${o.worker.stale ? html`<div class="rule-note"><b>定时采集没有在跑：</b>${o.worker.last_scheduled_run
@@ -39,6 +46,7 @@ export async function render(root) {
       </section>
     </div>
 
+    ${productionChart(o.last_runs)}
     <section>
       <div class="section-head"><h2>最近采集</h2><span class="muted">完整记录在「采集与任务」</span></div>
       ${o.last_runs.length ? html`<div class="card flat" style="padding:0"><div class="table-wrap"><table>

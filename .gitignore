@@ -11,3 +11,5 @@ dist/
 
 .python-runtime/
 .uv-cache/
+.venv/
+design-preview/

@@ -85,7 +85,7 @@ function transcript() {
 export function render(root, params) {
   mount(root, html`<div class="guard-ask-layout"><section class="ask-chat" aria-labelledby="askTitle">
     <header class="ask-chat-head">
-      <h1 id="askTitle">Guard Ask</h1>
+      <h1 id="askTitle">专业研究助手 · Ask</h1>
       <div class="actions">${can('admin') ? html`<a href="/admin/#/knowledge" class="btn ghost sm">知识库</a>` : ''}
         <button class="btn ghost sm" id="newAsk" type="button">新对话</button></div>
     </header>

@@ -50,8 +50,9 @@ function projectForm(p = {}) {
 }
 
 function openForm(p) {
-  const el = openDrawer(p ? `编辑项目 ${p.code}` : '新增项目', projectForm(p), {
-    foot: html`${p ? html`<button class="btn danger" type="button" id="deleteBtn">删除项目</button>` : ''}
+  const editing=Boolean(p?.id);
+  const el = openDrawer(editing ? `编辑项目 ${p.code}` : '新增项目', projectForm(p || {}), {
+    foot: html`${editing ? html`<button class="btn danger" type="button" id="deleteBtn">删除项目</button>` : ''}
       <button class="btn" type="button" data-close>取消</button><button class="btn primary" type="submit" form="projectForm">保存</button>`,
   });
   const form = el.querySelector('#projectForm');
@@ -67,7 +68,7 @@ function openForm(p) {
     e.preventDefault();
     const f = new FormData(form);
     const body = Object.fromEntries(['code', 'name', 'country', 'industry', 'status', 'segment', 'subtype', 'owner', 'region', 'location', 'note'].map((k) => [k, String(f.get(k) || '').trim()]));
-    body.followed = p ? p.followed : true;
+    body.followed = editing ? p.followed : true;
     body.dependencies = [...rows.querySelectorAll('[data-dep]')].map((r) => ({
       kind: r.querySelector('[name=kind]').value,
       name: r.querySelector('[name=name]').value.trim(),
@@ -75,7 +76,7 @@ function openForm(p) {
       mechanism: r.querySelector('[name=mechanism]').value,
     })).filter((d) => d.name);
     try {
-      await api(p ? `/projects/${p.id}` : '/projects', { method: p ? 'PUT' : 'POST', body });
+      await api(editing ? `/projects/${p.id}` : '/projects', { method: editing ? 'PUT' : 'POST', body });
       toast('已保存，并已对当前事件重新匹配');
       closeDrawer();
       navigate('projects');
@@ -100,7 +101,7 @@ export async function render(root, params) {
   const page = Math.min(pageNumber(params.page), Math.max(1, Math.ceil(projects.length / size)));
   const visible = projects.slice((page - 1) * size, page * size);
   mount(root, html`
-    <div class="page-head"><div><h1>项目台账</h1><p>登记在管和拟投项目及其依赖。没有项目台账，系统只能做国别 / 标签弱提醒。</p></div>
+    <div class="page-head"><div><h1>项目管理</h1><p>登记在管和拟投项目及其依赖。没有项目台账，系统只能做国别 / 标签弱提醒。</p></div>
       <div class="right">${can('analyst') ? html`<button class="btn primary" id="newBtn" type="button">＋ 新增项目</button>` : ''}</div></div>
     <div class="guard-radar-viewbar" role="group" aria-label="团队项目视图"><button class="btn sm" type="button" data-layout="board" aria-pressed="${board}">状态看板</button><button class="btn sm" type="button" data-layout="list" aria-pressed="${!board}">项目列表</button></div>
     ${visible.length ? html`<div class="cards">${visible.map((p) => html`
@@ -125,5 +126,13 @@ export async function render(root, params) {
   if (params.id && can('analyst')) {
     const p = projects.find((x) => String(x.id) === params.id);
     if (p) openForm(p);
+  }
+  if (/^\d+$/.test(params.from_event||'') && can('analyst')) {
+    try {
+      const event=await api('/events/'+encodeURIComponent(params.from_event));
+      if(!root.isConnected||root.dataset.route!=='projects')return;
+      if(event.kind!=='opportunity'||event.review_status==='rejected')throw Error('该记录不适合转换为拟投项目');
+      openForm({name:event.title.slice(0,200),country:event.country,industry:event.industry,status:'prospect',note:'来源商机 #'+event.id+'\n'+(event.summary||'')});
+    } catch(error) { toast(error.message,'error'); }
   }
 }

@@ -122,10 +122,13 @@ async function renderOverview(root, days, params) {
   const hot = d.countries.filter((c) => c.heat.level === 'high').length;
 
   mount(root, html`
-    <div class="page-head"><div><h1>国别洞察</h1><p>${scope === 'focus'
+    <div class="page-head"><div><h1>国别研究终端</h1><p>${scope === 'focus'
       ? `当前筛选湖南 ${d.focus_total} 个重点国（口径：${f.source || '湖南省对非经贸合作三年行动计划'}）`
       : `覆盖非洲全部 ${t.countries} 国`}：风险热度、与上一周期的变化、机会信号、在管项目敞口和当地信源覆盖，全部由已采集的事件统计。</p></div></div>
     ${windowTabs(days)}
+    <section class="atlas-matrix-panel" aria-label="国别事件热度矩阵"><div><div class="atlas-matrix-label">COUNTRY SIGNAL MATRIX / ${days} DAYS</div><div class="atlas-matrix-grid">
+      ${d.countries.map(c=>html`<a class="atlas-matrix-tile" data-level="${c.heat.level}" href="#/atlas?c=${c.country}&days=${days}" aria-label="${c.name}，风险事件 ${c.risk}，机会信号 ${c.opportunity}"><strong>${c.name}</strong><span>${c.country} · ${c.risk} / ${c.opportunity}</span></a>`)}</div><div class="atlas-matrix-legend"><span><i></i>未采集到风险事件</span><span><i></i>低热度</span><span><i></i>中热度</span><span><i></i>高热度</span></div></div>
+      <aside class="atlas-matrix-notes"><div class="atlas-matrix-stat"><strong>${t.active}<small> / ${t.countries}</small></strong><span>有入库动态的国家</span></div><div><h3>事件热度，不是投资评级</h3><p>色阶沿用既有事件热度口径；每格依次列出风险事件与机会信号数。</p></div><div><h3>覆盖与证据</h3><p>无记录不代表无风险。点击国家可核对事件、项目敞口与当地信源覆盖。</p></div></aside></section>
     <div class="kpis kpis-5">
       <div class="kpi"><span>有动态的国家</span><b>${t.active}<small class="of"> / ${t.countries}</small></b><small>其中 ${t.project_countries} 个有在管项目</small></div>
       <div class="kpi ${hot ? 'red' : ''}"><span>热度高的国家</span><b>${hot}</b><small>风险热度 ≥ 9</small></div>
