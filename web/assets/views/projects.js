@@ -49,8 +49,8 @@ function projectForm(p = {}) {
   </form>`;
 }
 
-function openForm(p) {
-  const el = openDrawer(p ? `编辑项目 ${p.code}` : '新增项目', projectForm(p), {
+function openForm(p, draft = {}) {
+  const el = openDrawer(p ? `编辑项目 ${p.code}` : '新增项目', projectForm(p || draft), {
     foot: html`${p ? html`<button class="btn danger" type="button" id="deleteBtn">删除项目</button>` : ''}
       <button class="btn" type="button" data-close>取消</button><button class="btn primary" type="submit" form="projectForm">保存</button>`,
   });
@@ -74,6 +74,9 @@ function openForm(p) {
       aliases: r.querySelector('[name=aliases]').value.split(/[,，]/).map((s) => s.trim()).filter(Boolean),
       mechanism: r.querySelector('[name=mechanism]').value,
     })).filter((d) => d.name);
+    const submit = el.querySelector('[form=projectForm]');
+    if (submit.disabled) return;
+    submit.disabled = true;
     try {
       await api(p ? `/projects/${p.id}` : '/projects', { method: p ? 'PUT' : 'POST', body });
       toast('已保存，并已对当前事件重新匹配');
@@ -82,7 +85,7 @@ function openForm(p) {
     } catch (err) {
       const box = form.querySelector('#formError');
       box.textContent = err.message; box.hidden = false;
-    }
+    } finally { submit.disabled = false; }
   });
   el.querySelector('#deleteBtn')?.addEventListener('click', async () => {
     if (!confirm(`删除项目 ${p.code}？关联的关系和提醒会一并删除，无法恢复。`)) return;
@@ -95,13 +98,21 @@ function openForm(p) {
 
 export async function render(root, params) {
   const projects = await api('/projects');
+  const board = params.layout !== 'list';
   const size = 9;
   const page = Math.min(pageNumber(params.page), Math.max(1, Math.ceil(projects.length / size)));
   const visible = projects.slice((page - 1) * size, page * size);
   mount(root, html`
     <div class="page-head"><div><h1>项目台账</h1><p>登记在管和拟投项目及其依赖。没有项目台账，系统只能做国别 / 标签弱提醒。</p></div>
       <div class="right">${can('analyst') ? html`<button class="btn primary" id="newBtn" type="button">＋ 新增项目</button>` : ''}</div></div>
-    ${visible.length ? html`<div class="cards">${visible.map((p) => html`
+    <div class="guard-radar-viewbar"><a class="btn sm" href="#/projects" aria-current="${board ? 'page' : 'false'}">状态看板</a><a class="btn sm" href="#/projects?layout=list" aria-current="${!board ? 'page' : 'false'}">项目列表</a></div>
+    ${board && projects.length ? html`<div class="guard-project-board">${Object.entries(STATUS).reverse().map(([key,label]) => {
+      const rows = projects.filter(p => p.status === key);
+      return html`<section class="guard-project-lane"><div class="section-head"><h2>${label}</h2><span class="muted">${rows.length}</span></div>
+      ${rows.length ? rows.map(p => html`<article class="card flat"><div class="small muted">${country(p.country)} · ${industry(p.industry)} ${dataBadge(p.data_status)}</div>
+        <h3><a href="#/project-home?id=${p.id}">${p.name}</a></h3><p class="small muted">${p.code} · ${p.owner || '未指定负责人'}</p>
+        ${can('analyst') ? html`<button class="btn sm" data-edit="${p.id}" type="button">编辑 / 更新状态</button>` : ''}</article>`) : html`<p class="small muted">暂无项目</p>`}</section>`;
+    })}</div>` : visible.length ? html`<div class="cards">${visible.map((p) => html`
       <article class="card">
         <div class="badges"><span class="eyebrow">${country(p.country)} · ${industry(p.industry)}${p.segment ? ' · ' + segment(p.industry, p.segment) : ''} · ${STATUS[p.status]}</span>${dataBadge(p.data_status)}</div>
         <h3 style="margin:4px 0 8px"><a href="#/project-home?id=${p.id}">${p.name}</a> <span class="muted mono">${p.code}</span></h3>
@@ -114,10 +125,18 @@ export async function render(root, params) {
           ${can('analyst') ? html`<button class="btn sm" type="button" data-edit="${p.id}" style="margin-left:auto">编辑</button>` : ''}</div>
       </article>`)}</div>`
     : html`<div class="card">${empty('还没有登记项目', '新增第一个项目，并登记它的作业地点、运输路线、服务商和合同对手方。')}</div>`}
-    ${pageLinks('projects', params, page, size, projects.length)}`);
+    ${!board ? pageLinks('projects', params, page, size, projects.length) : ''}`);
   root.querySelector('#newBtn')?.addEventListener('click', () => openForm(null));
   root.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => openForm(projects.find((p) => String(p.id) === b.dataset.edit))));
-  if (params.id && can('analyst')) {
+  if (params.from_event && can('analyst')) {
+    try {
+      const e = await api('/events/' + encodeURIComponent(params.from_event));
+      if (e.kind !== 'opportunity' || e.review_status === 'rejected') throw new Error('该记录不是可登记的机会');
+      if (root.dataset.route !== 'projects') return;
+      openForm(null, {name: e.title, country: e.country, industry: e.industry, status: 'prospect',
+        note: '来源：GUARD 商机 #' + e.id + '\\n' + (e.summary || '')});
+    } catch (err) { toast(err.message, 'error'); }
+  } else if (params.id && can('analyst')) {
     const p = projects.find((x) => String(x.id) === params.id);
     if (p) openForm(p);
   }
