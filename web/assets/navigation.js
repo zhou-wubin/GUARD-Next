@@ -1,7 +1,8 @@
 import { can, html, mount } from './core.js';
 
 const modules = [
-  { key: 'watch', label: '项目巡检', name: 'Watch', icon: 'M9 12l2 2 4-4M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
+  {key:'workspace',label:'工作台',name:'Workspace',icon:'M4 4h6v7H4zM14 4h6v4h-6zM4 15h6v5H4zM14 12h6v8h-6z',links:[{route:'workspace',label:'今日待办'},{route:'brief',label:'早间简报'},{route:'messages',label:'消息',counter:'unread'},{route:'follows',label:'我的关注'}]},
+  { key: 'projects', label: '项目管理', name: 'Projects', icon: 'M9 12l2 2 4-4M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
     links: [
       { route: 'project-home', label: '项目总览' }, { route: 'monitor', label: '项目巡检与风险' }, { route: 'brief', label: '早间简报' },
       { route: 'queue', label: '关系核验工作台', minimum: 'analyst', counter: 'pending' },
@@ -13,19 +14,21 @@ const modules = [
   { key: 'radar', label: '机会雷达', name: 'Radar', icon: 'M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5M12 12l8-8M12 12h.01',
     links: [{ route: 'radar', label: '机会总览' }, { route: 'radar-matches', label: '项目匹配' },
       { route: 'radar-procurement', label: '招标采购' }, { route: 'radar-deadlines', label: '截止日历' }] },
-  { key: 'admin', label: '运营后台', name: 'Operations', icon: 'M4 5h16v12H4zM8 21h8M12 17v4M8 9h.01M12 9h4M8 13h.01M12 13h4',
+  { key: 'admin', label: '运营后台', name: 'Console', icon: 'M4 5h16v12H4zM8 21h8M12 17v4M8 9h.01M12 9h4M8 13h.01M12 13h4',
     minimum: 'operator', base: '/admin/', links: [
       { route: 'overview', label: '运行概览' }, { route: 'sources', label: '数据运营' },
       { route: 'rules', label: '策略与模型' }, { route: 'quality', label: '质量与审计' },
       { route: 'client-services', label: '客户与组织' },
     ] },
 ];
-const [watch] = modules;
+modules[1].links=modules[1].links.filter(x=>!['brief','messages'].includes(x.route));
+modules.push({key:'ask',label:'证据问答',name:'Ask',icon:'M4 4h16v13h-6l-3 4v-4H4z',links:[{route:'ask',label:'提问与查证'}]});
+const watch=modules[1];
 const dataLinks = [
   { route: 'events', label: '风险事件库' }, { route: 'projects', label: '项目台账' },
   { route: 'follows', label: '我的关注' },
 ];
-const alias = { workspace: 'brief', verify: 'queue', assess: 'queue', decisions: 'queue', 'ask-intel': 'ask' };
+const alias = { verify: 'queue', assess: 'queue', decisions: 'queue', 'ask-intel': 'ask' };
 const sectionIcons = {
   brief: 'M12 3v2M5 7l1.5 1.5M19 7l-1.5 1.5M7 16a5 5 0 0 1 10 0M4 20h16',
   'project-home': 'M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6',
@@ -87,7 +90,7 @@ function childLinks(item, selected, current) {
 export function updateNavigation(route, adminSection) {
   const selected = adminSection || alias[route] || route;
   const isAsk = selected === 'ask';
-  const active = isAsk ? null : modules.find((item) => item.links.some((link) => link.route === selected)) || watch;
+  const active = modules.find((item) => item.links.some((link) => link.route === selected)) || watch;
   const groups = isAsk ? [] : [active];
   if (active === watch) groups.push({ caption: 'Data · 数据', links: dataLinks });
   const items = modules.filter((item) => !item.minimum || can(item.minimum));

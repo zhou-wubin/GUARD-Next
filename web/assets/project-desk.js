@@ -1,5 +1,7 @@
 import {node,link,api,dateText,download} from './product-core.js';
 const kinds={site:'项目地点',route:'运输路线',provider:'服务商 / 供应商',contract:'合同对手方',port:'港口',power:'电力设施',other:'其他依赖'};
+const projectStages={investigating:'前期考察',bidding:'投标准备',contracting:'签约筹备',construction:'建设实施',operating:'运营维护',archived:'已归档'};
+let projectLayout='board';
 let metaPromise;
 const meta=()=>metaPromise||=(api('/api/member/projects/meta').catch(e=>{metaPromise=null;throw e;}));
 function btn(text,fn,cls='quiet-button'){const b=node('button',cls,text);b.type='button';b.addEventListener('click',fn);return b;}
@@ -24,7 +26,14 @@ export async function renderProjectDesk(root,access,{view='overview',id=null,ope
     }
     if(view!=='checks'){
       if(view==='overview')root.append(node('h3','workspace-section-title','最近项目'));
-      const grid=node('div','directory-grid');for(const p of view==='overview'?data.items.slice(0,3):data.items)grid.append(card(p,open));root.append(grid);
+      const grid=node('div',view==='projects'&&projectLayout==='board'?'guard-project-board':'directory-grid');
+      if(view==='projects'){
+        const controls=node('div','workspace-quick');controls.setAttribute('role','group');controls.setAttribute('aria-label','项目视图');
+        for(const [layout,label]of [['board','阶段看板'],['list','项目列表']]){const b=btn(label,()=>{projectLayout=layout;renderProjectDesk(root,access,{view,open});});b.setAttribute('aria-pressed',String(projectLayout===layout));controls.append(b);}root.append(controls);
+      }
+      if(view==='projects'&&projectLayout==='board'){
+        for(const [stage,label]of Object.entries(projectStages)){const projects=data.items.filter(p=>p.stage===stage),col=node('section','guard-project-column');col.append(node('h3','',`${label} · ${projects.length}`));for(const p of projects)col.append(card(p,open));if(!projects.length)col.append(node('p','coverage-note','暂无项目'));grid.append(col);}
+      }else for(const p of view==='overview'?data.items.slice(0,3):data.items)grid.append(card(p,open));root.append(grid);
       if(!data.items.length){const empty=node('section','workspace-empty');empty.append(node('h3','','从一个真实项目开始'),node('p','','先登记项目所在国家、业务阶段和关键依赖，再把采购公告加入项目，持续记录核对与行动。'));if(data.can_edit)empty.append(btn('登记第一个项目',()=>projectForm({},p=>open('projects/'+p.id)),'button'));else empty.append(link('了解服务范围 →','/services',false,'button'));root.append(empty);}
     }
     if(view!=='projects'){
@@ -37,12 +46,22 @@ export async function renderProjectDesk(root,access,{view='overview',id=null,ope
 function renderDetail(root,p,open){
   root.replaceChildren();root.append(btn('← 我的项目',()=>open('projects')));heading(root,p.name,`${p.country_name} · ${p.industry_name} · ${p.stage_name}`,p.can_edit?[btn('编辑项目',()=>projectForm(p,()=>open('projects/'+p.id)))]:[]);
   const actions=node('div','workspace-quick');actions.append(btn('导出项目记录',()=>download('guard-project-'+p.id+'.json',JSON.stringify(p,null,2),'application/json;charset=utf-8')),link('提交项目研判需求 →',`/member?service=project_support&project_id=${p.id}#services`,false,'text-link'));root.append(actions);
-  const tabs=node('nav','project-tabs');tabs.setAttribute('aria-label','项目资料');const panels=[];for(const [key,label]of [['profile','概况与依赖'],['notices','关联采购'],['checks','巡检与行动'],['context','动态与研究']]){const panel=node('section','project-panel');panel.hidden=key!=='profile';panel.id='project-panel-'+key;const button=btn(label,()=>{for(const [k,b,s]of panels){s.hidden=k!==key;b.setAttribute('aria-current',k===key?'page':'false');}if(key==='context'&&!panel.dataset.loaded){panel.dataset.loaded='1';loadContext(panel,p);}});button.setAttribute('aria-controls',panel.id);button.setAttribute('aria-current',key==='profile'?'page':'false');tabs.append(button);panels.push([key,button,panel]);}root.append(tabs,...panels.map(x=>x[2]));
+  const tabs=node('nav','project-tabs');tabs.setAttribute('aria-label','项目资料');const panels=[];for(const [key,label]of [['profile','概况'],['notices','依赖与资源'],['checks','风险与巡检'],['context','研判与服务'],['actions','计划与行动'],['activity','活动记录']]){const panel=node('section','project-panel');panel.hidden=key!=='profile';panel.id='project-panel-'+key;const button=btn(label,()=>{for(const [k,b,s]of panels){s.hidden=k!==key;b.setAttribute('aria-current',k===key?'page':'false');}if(key==='context'&&!panel.dataset.loaded){panel.dataset.loaded='1';loadContext(panel,p);}});button.setAttribute('aria-controls',panel.id);button.setAttribute('aria-current',key==='profile'?'page':'false');tabs.append(button);panels.push([key,button,panel]);}root.append(tabs,...panels.map(x=>x[2]));
   const profile=panels[0][2],facts=node('dl','notice-facts');for(const [key,value]of [['项目位置',p.location],['项目负责人',p.manager],['更新时间',dateText(p.updated_at)]])facts.append(node('dt','',key),node('dd','',value||'尚未填写'));profile.append(facts,node('h3','','关键依赖'));
   for(const d of p.dependencies){const c=node('article','service-card');c.append(node('h3','',`${kinds[d.kind]} · ${d.name}`),node('p','',d.aliases.length?'别名：'+d.aliases.join(' / '):'未填写别名'));profile.append(c);}if(!p.dependencies.length)profile.append(node('p','coverage-note','尚未登记具体地点、路线、设施或合作方。先补充依赖，巡检才有明确对象。'));if(p.note)profile.append(node('h3','','项目备注'),node('p','service-copy',p.note));
   const notices=panels[1][2];notices.append(node('h3','','与本项目关联的采购'),node('p','coverage-note','此处保留加入项目时的公告快照，方便回顾当时依据。最新更正、资格和截止时刻请核对官方原文。'),btn('到采购检索中关联公告 →',()=>open('notices')));for(const n of p.notices){const c=node('article','service-card');c.append(node('h3','',n.title),node('p','',`${n.country_name} · ${n.stage_name} · 公告编号 ${n.reference||'未提供'}`),node('p','',`截止日期 ${n.deadline||'待核实'} · 保存 ${dateText(n.snapshot_at)}`),link('核对官方原文 ↗',n.url,true,'text-link'));notices.append(c);}if(!p.notices.length)notices.append(node('p','coverage-note','还没有关联采购。打开任一公告详情，点击“加入项目”即可关联已有项目或新建项目。'));
   const checks=panels[2][2];checks.append(node('h3','','巡检记录与下一步行动'),node('p','coverage-note','每次核对记录涉及对象、观察、证据链接与处理行动。客户自录与 GUARD 团队核验结果分别标明。'));if(p.can_edit)checks.append(btn('新增巡检事项 ＋',()=>checkForm(p,{},()=>open('projects/'+p.id)),'button button-small'));for(const item of p.checks){const c=checkCard(item,open);if(item.evidence_url)c.append(link('查看记录的证据 ↗',item.evidence_url,true,'text-link'));c.append(node('p','coverage-note',item.attribution));if(p.can_edit)c.append(btn('更新记录 / 处理结果',()=>checkForm(p,item,()=>open('projects/'+p.id))));checks.append(c);}if(!p.checks.length)checks.append(node('p','coverage-note','尚无巡检记录。可从路线通行、供电、合作方和合同节点等事项开始核对。'));
   const context=panels[3][2];context.append(node('p','coverage-note','正在准备背景资料…'));
+  const actionsPanel=panels[4][2];actionsPanel.append(node('h3','','计划与行动'),node('p','coverage-note','行动与巡检共用同一记录；完成时填写处理结果。'));
+  if(p.can_edit)actionsPanel.append(btn('新增行动',()=>checkForm(p,{},()=>open('projects/'+p.id)),'button'));
+  for(const item of p.checks.filter(c=>c.status!=='done')){const row=checkCard(item,open);if(p.can_edit)row.append(btn('更新行动',()=>checkForm(p,item,()=>open('projects/'+p.id))));actionsPanel.append(row);}
+  if(!p.checks.some(c=>c.status!=='done'))actionsPanel.append(node('p','coverage-note','暂无未完成行动。'));
+  const activity=panels[5][2];activity.append(node('h3','','已有记录的时间线'),node('p','coverage-note','展示项目创建、当前记录更新和公告保存时间；不代表完整历史审计。'));
+  const history=[{at:p.created_at,text:'创建项目资料'},{at:p.updated_at,text:'最近更新项目资料'},...p.notices.map(n=>({at:n.snapshot_at,text:'保存采购快照：'+n.title})),...p.checks.map(c=>({at:c.updated_at,text:'巡检：'+c.title+' · '+c.status_name}))].filter(x=>x.at).sort((a,b)=>new Date(b.at)-new Date(a.at));
+  for(const item of history)activity.append(node('p','guard-timeline-item',dateText(item.at)+' · '+item.text));
+  // Keep dependencies and procurement together; move actual nodes, preserving handlers.
+  const dependencyTitle=[...profile.querySelectorAll('h3')].find(h=>h.textContent==='关键依赖');
+  if(dependencyTitle){const nodes=[];let current=dependencyTitle;while(current&&!(current!==dependencyTitle&&current.tagName==='H3')){nodes.push(current);current=current.nextSibling;}notices.prepend(...nodes);}
   if(p.services.length){profile.append(node('h3','','关联研究与服务'));for(const s of p.services)profile.append(link(s.title,`/member?request_id=${s.id}#services`,false,'project-service-link'));}
 }
 async function loadContext(root,p){root.replaceChildren(node('h3','','同国公开动态'),node('p','coverage-note','这些信息仅供背景阅读，不代表已影响项目。'));try{const data=await api('/api/member/projects/'+p.id+'/context');for(const item of data.items){const c=node('article','service-card');c.append(link(item.title,item.url,true,'text-link'),node('p','',`${item.source} · ${dateText(item.published_at||item.fetched_at)}`));root.append(c);}if(!data.items.length)root.append(node('p','coverage-note','当前公开资讯中尚无该国近期条目。没有条目不代表当地没有变化。'));}catch(err){root.append(node('p','coverage-note',err.message));}root.append(node('h3','','沿着项目继续研究'));const links=node('div','workspace-quick');for(const [path,label]of [['guides','国别指南'],['research','专题研究'],['procedures','办事参考']])links.append(link(label,`/${path}?country=${encodeURIComponent(p.country)}`,false,'quiet-button'));root.append(links);}

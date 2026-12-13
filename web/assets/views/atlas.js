@@ -346,7 +346,14 @@ export async function render(root, params) {
   const route = root.dataset.route;
   const days = WINDOWS.some(([d]) => String(d) === params.days) ? Number(params.days) : 30;
   if (route !== 'atlas') await renderSpecialty(root, days, params, route);
-  else if (params.c) await renderCountry(root, params.c.toUpperCase(), days);
+  else if (params.c) {
+    await renderCountry(root, params.c.toUpperCase(), days);
+    const content=document.createElement('div');
+    while(root.firstChild)content.append(root.firstChild);
+    mount(root,html`<div class="guard-atlas-terminal"><nav class="card guard-atlas-directory" aria-label="国家研究目录"><h2>国家研究目录</h2>
+      ${Object.entries(state.meta.countries).sort((a,b)=>a[1].localeCompare(b[1],'zh')).map(([iso,name])=>html`<a href="#/atlas?c=${iso}&days=${days}" aria-current="${iso===params.c.toUpperCase()?'page':'false'}">${name}</a>`)}</nav><section data-atlas-content></section></div>`);
+    root.querySelector('[data-atlas-content]').append(content);
+  }
   else await renderOverview(root, days, params);
   root.querySelectorAll('[data-days]').forEach((b) => b.addEventListener('click',
     () => { const { page, ...filters } = params; navigate(route, { ...filters, days: b.dataset.days }); }));

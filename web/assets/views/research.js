@@ -83,7 +83,7 @@ function transcript() {
 }
 
 export function render(root, params) {
-  mount(root, html`<section class="ask-chat" aria-labelledby="askTitle">
+  mount(root, html`<div class="guard-ask-layout"><section class="ask-chat" aria-labelledby="askTitle">
     <header class="ask-chat-head">
       <h1 id="askTitle">Guard Ask</h1>
       <div class="actions">${can('admin') ? html`<a href="/admin/#/knowledge" class="btn ghost sm">知识库</a>` : ''}
@@ -106,7 +106,7 @@ export function render(root, params) {
     <div class="ask-examples" id="askExamples" aria-label="示例问题" ${conversation.length ? 'hidden' : ''}>${examples.map((example) => html`
       <button class="btn" type="button" data-example="${example}">${example} <span aria-hidden="true">↗</span></button>`)}</div>
     </div>
-  </section>`);
+  </section><aside class="guard-evidence-pane" aria-label="回答依据"><h2>依据与出处</h2><div id="askEvidencePanel"><p class="muted">提出问题后，在这里核对当前答复的资料、日期与原文。</p></div></aside></div>`);
   const form = root.querySelector('#askChatForm');
   const log = root.querySelector('#askLog');
   const input = form.elements.question;
@@ -117,6 +117,11 @@ export function render(root, params) {
   const sync = (scroll = false) => {
     if (!log.isConnected) return;
     mount(log, transcript());
+    const latest=conversation.at(-1)?.data;
+    const evidence=root.querySelector('#askEvidencePanel');
+    if(latest?.research)mount(evidence,html`${latest.research.evidence.length?latest.research.evidence.map(sourceCard):html`<p class="muted">当前答复没有可引用的资料片段。</p>`}${latest.research.catalog?catalogCard(latest.research.catalog):''}`);
+    else if(latest?.intel)mount(evidence,html`${latest.intel.evidence.length?evidenceList(latest.intel.evidence):html`<p class="muted">当前范围没有可引用的记录。</p>`}`);
+    else mount(evidence,html`<p class="muted">${pending?'正在查找依据…':'提出问题后，在这里核对资料与原文。'}</p>`);
     log.hidden = conversation.length === 0 && !error;
     welcome.hidden = prompts.hidden = conversation.length > 0;
     submit.disabled = pending;

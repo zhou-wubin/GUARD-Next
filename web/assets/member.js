@@ -29,6 +29,17 @@ function row(item){
     try{await api('/api/member/follows/'+item.id,{method:'PUT',body:JSON.stringify({stage:'saved',note:''})});load();}catch(err){$('member-message').textContent=err.message;}
   }));card.append(body,right);return card;
 }
+function noticeTable(items){
+  const wrap=node('div','guard-table-scroll');wrap.tabIndex=0;wrap.setAttribute('role','region');wrap.setAttribute('aria-label','采购检索结果');
+  const table=node('table','guard-data-table'),head=node('thead'),tr=node('tr');
+  for(const label of ['公告 / 机构','国家 / 类别','阶段','截止日期','跟进']){const th=node('th','',label);th.scope='col';tr.append(th);}head.append(tr);
+  const body=node('tbody');for(const item of items){const tr=node('tr'),title=node('td');title.append(button(item.title,()=>openNotice(item.id),'title-button'),node('p','coverage-note',item.issuer||'机构未披露'),node('p','coverage-note',item.reference||'编号未披露'));
+    const market=node('td');market.append(node('span','',item.country_name),node('p','coverage-note',item.category_name));
+    const due=node('td');due.append(node('span','',item.deadline||'待核实'),node('p','coverage-note',item.days_remaining==null?'请核对原公告时区':item.days_remaining<0?'日期已过':item.days_remaining===0?'日期为今天':`剩 ${item.days_remaining} 天`));
+    const action=node('td');action.append(button(item.follow?'查看跟进':'核验与收藏',()=>openNotice(item.id)));
+    tr.append(title,market,node('td','',item.stage_name),due,action);body.append(tr);
+  }table.append(head,body);wrap.append(table);return wrap;
+}
 function resetPage(){offset=0;load();}
 const groups={intelligence:[['market','市场动态'],['notices','采购检索'],['deadlines','截止日历']],following:[['preferences','关注方向'],['updates','采购更新'],['follows','采购收藏'],['searches','检索条件']],monitoring:[['projects','项目资料'],['checks','巡检记录']]};
 const groupFor=name=>Object.keys(groups).find(k=>groups[k].some(([v])=>v===name))||name;
@@ -70,7 +81,7 @@ async function load(){
     const container=$('member-results');container.replaceChildren();
     if(view==='deadlines'){
       let date='';for(const item of rows){if(item.deadline!==date){date=item.deadline;container.append(node('h3','calendar-date',date||'日期待核实'));}container.append(row(item));}
-    }else container.append(...rows.map(row));
+    }else if(view==='notices'&&rows.length)container.append(noticeTable(rows));else container.append(...rows.map(row));
     $('member-message').textContent=rows.length?`${view==='follows'?rows.length:data.total} 条${view==='follows'?'个人跟进':'匹配公告'}`:'没有符合条件的记录。可调整筛选或收藏其他线索。';
     if(view!=='follows'){$('member-prev').hidden=!offset;$('member-next').hidden=offset+20>=data.total;$('member-page').textContent=data.total?`${offset+1}–${Math.min(offset+20,data.total)} / ${data.total}`:'';}
   }catch(err){if(request!==serial)return;$('member-results').replaceChildren();$('member-message').textContent=err.message;if(err.status===401||err.status===403){$('member-content').hidden=true;showLock(err.status===401?'请先登录客户账号':'会员未开通或已到期',err.status===401);}}

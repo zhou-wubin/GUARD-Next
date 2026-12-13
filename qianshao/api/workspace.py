@@ -4,7 +4,7 @@ from pydantic import BaseModel,Field,model_validator
 from sqlalchemy import func,select
 from sqlalchemy.orm import Session
 from ..db import get_session,utcnow
-from ..models import ClientPreference,ClientProject,ClientServiceRequest,EditorialEntry,ProcurementFollow,ProcurementSearch,User
+from ..models import ClientProjectCheck,ClientPreference,ClientProject,ClientServiceRequest,EditorialEntry,ProcurementFollow,ProcurementSearch,User
 from ..services import membership
 from ..taxonomy import COUNTRY_ZH,INDUSTRIES
 from .deps import current_user
@@ -54,9 +54,19 @@ def overview(user:User=Depends(current_user),session:Session=Depends(get_session
         data=procurement_catalog(session,limit=4,allowed_countries=countries,allowed_categories=scope.get('categories'))
         notices=data['items'];notice_total=data['total'];due_soon=data['stats']['due_soon']
     services=session.scalars(select(ClientServiceRequest).where(ClientServiceRequest.user_id==user.id).order_by(ClientServiceRequest.updated_at.desc()).limit(3)).all()
+    tasks=session.execute(select(ClientProjectCheck,ClientProject.name).join(
+        ClientProject,ClientProject.id==ClientProjectCheck.project_id).where(
+        ClientProject.user_id==user.id,ClientProject.stage!='archived',
+        ClientProjectCheck.status!='done').order_by(
+        ClientProjectCheck.due_date.is_(None),ClientProjectCheck.due_date,
+        ClientProjectCheck.id.desc()).limit(8)).all()
     def count(model,*conditions):return session.scalar(select(func.count()).select_from(model).where(*conditions))
     return {'preferences':prefs,'products':access['products'],'news':news,'news_filtered':bool(prefs['countries']),
         'notices':notices,'notice_total':notice_total,'due_soon':due_soon,
+        'as_of':utcnow().isoformat()+'Z',
+        'tasks':[{'id':t.id,'title':t.title,'project_id':t.project_id,'project_name':name,
+                  'due_date':t.due_date.isoformat() if t.due_date else None,'action':t.action}
+                 for t,name in tasks],
         'counts':{'countries':len(prefs['countries']),'saved_notices':count(ProcurementFollow,ProcurementFollow.user_id==user.id),
                   'searches':count(ProcurementSearch,ProcurementSearch.user_id==user.id,ProcurementSearch.enabled.is_(True)),
                   'projects':count(ClientProject,ClientProject.user_id==user.id,ClientProject.stage!='archived'),

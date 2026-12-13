@@ -6,7 +6,7 @@ export async function render(root) {
   const o = await api('/admin/overview');
   const llm = o.llm;
   mount(root, html`
-    <div class="page-head"><div><h1>概览</h1><p>采集、打标、推送的运行状态。数字按服务器所在时区的今天统计。</p></div>
+    <div class="page-head"><div><h1>数据工厂</h1><p>采集、打标、推送的运行状态。数字按服务器所在时区的今天统计。</p></div>
       <div class="right"><a class="btn primary" href="#/tasks">去采集与任务</a></div></div>
 
     ${o.worker.stale ? html`<div class="rule-note"><b>定时采集没有在跑：</b>${o.worker.last_scheduled_run
@@ -21,6 +21,12 @@ export async function render(root) {
       <div class="kpi amber"><span>今日大模型调用</span><b>${llm.calls}</b><small>${llm.enabled ? `${({ qwen: '阿里云百炼 · 千问', deepseek: 'DeepSeek', claude: 'Claude' })[llm.provider] || llm.provider} · ${llm.provider === 'qwen' ? '费用见百炼账单' : `约 $${llm.cost_usd}`}${llm.daily_limit ? ` · 上限 ${llm.daily_limit}` : ''}` : '未开启，只用规则打标'}</small></div>
     </div>
 
+    <section class="guard-console-flow" aria-label="数据处理与复核">
+      <a class="card" href="#/sources"><b>01 信源采集</b><p>${o.sources.enabled} 个启用 · ${o.sources.error} 个异常</p></a>
+      <a class="card" href="#/quality"><b>02 质量复核</b><p>查看待核数据与规则命中</p></a>
+      <a class="card" href="#/content"><b>03 内容发布</b><p>核对来源、范围与发布状态</p></a>
+      <a class="card" href="#/audit"><b>04 操作审计</b><p>回顾操作记录与变更</p></a>
+    </section>
     <div class="grid-2">
       <section class="card"><div class="section-head"><h2>当前任务</h2></div>
         ${o.job.running ? html`<p><span class="status-dot running"></span>「${o.job.running}」运行中，开始于 ${fmtDate(o.job.started_at, true)}</p>`
