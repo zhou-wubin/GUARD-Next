@@ -146,6 +146,9 @@ async function renderOverview(root, days, params) {
     </form></div>
     <div class="info-note">${d.rule}。区域按联合国地理分区。有在管项目的国家排在前面；点一行看国家详情。</div>
 
+    <section class="card flat"><div class="section-head"><h2>国别事件热度矩阵</h2><span class="small muted">按当前筛选 · 非主权风险评级</span></div>
+      <div class="guard-atlas-matrix">${rows.map(c => html`<a class="guard-atlas-cell heat-${c.heat.level}" href="#/atlas?c=${c.country}&days=${days}"><strong>${c.name}</strong><span>${c.heat.score} · ${HEAT[c.heat.level][0]}</span><small>风险 ${c.risk} / 商机 ${c.opportunity}</small><small>${c.local_sources ? c.local_sources + ' 个当地信源' : '无当地信源'}</small></a>`)}</div>
+      <p class="small muted">热度来自已采集事件；零事件不代表零风险。</p></section>
     ${active.length ? html`<section aria-label="有动态或项目的国家">${listPreview(active, (items) => html`
       <div class="card flat desktop-only" style="padding:0"><div class="table-wrap"><table>
       <thead><tr><th>国家</th><th>风险热度</th><th>风险事件</th><th>主要风险</th><th>机会</th><th>涉中资</th><th>在管项目</th><th>当地信源</th><th>最近事件</th></tr></thead>
