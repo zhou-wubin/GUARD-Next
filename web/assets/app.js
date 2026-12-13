@@ -15,10 +15,10 @@ export async function refreshCounts() {
 }
 
 startApp({
-  home: 'brief',
+  home: 'workspace',
   before: () => updateNavigation(parseHash().name),
   routes: {
-    workspace: ['今日巡检', () => import('./views/workspace.js')],
+    workspace: ['业务工作台', () => import('./views/workspace.js')],
     brief: ['早间简报', () => import('./views/brief.js')],
     'project-home': ['项目总览', () => import('./views/project-home.js')],
     monitor: ['项目风险监控', () => import('./views/monitor.js')],
