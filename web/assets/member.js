@@ -41,17 +41,22 @@ function noticeTable(items){
   }table.append(head,body);wrap.append(table);return wrap;
 }
 function resetPage(){offset=0;load();}
-const groups={intelligence:[['market','市场动态'],['notices','采购检索'],['deadlines','截止日历']],following:[['preferences','关注方向'],['updates','采购更新'],['follows','采购收藏'],['searches','检索条件']],monitoring:[['projects','项目资料'],['checks','巡检记录']]};
+/* v3.2：四个一级入口（工作台／市场与情报／项目管理／研究与研判）＋个人工具区（我的关注／我的服务／账号与权益）。
+   视图名与 hash 全部保留：#market、#notices、#deadlines、#updates、#preferences、#follows、#searches、
+   #projects/{id}、#checks、#research、#services、#account、#overview 均继续可用；旧组名 #intelligence、#monitoring 作别名。 */
+const groups={workspace:[['overview','我的更新']],market:[['market','市场动态'],['notices','采购检索'],['deadlines','截止日历'],['updates','采购更新']],following:[['preferences','关注方向'],['follows','采购收藏'],['searches','检索条件']],projects:[['projects','项目资料'],['checks','巡检记录']]};
 const groupFor=name=>Object.keys(groups).find(k=>groups[k].some(([v])=>v===name))||name;
 function changeView(next){
-  if(groups[next]){changeView(groups[next][0][0]);return;}
+  const legacy={intelligence:'market',monitoring:'projects'};
+  if(legacy[next]){changeView(legacy[next]);return;}
+  if(groups[next]&&groups[next][0][0]!==next){changeView(groups[next][0][0]);return;}
   const [name,id]=next.split('/');const allowed=['overview','market','preferences','research','account','projects','checks','services','notices','deadlines','follows','searches','updates'];
   if(!allowed.includes(name)){changeView('overview');return;}
   if(location.hash!=='#'+next){location.hash=next;return;}
   ++serial;view=name;offset=0;const group=groupFor(name);
   updateCursor=null;updateNext=null;updateHistory=[];
   for(const b of document.querySelectorAll('[data-group]')){b.classList.toggle('active',b.dataset.group===group);b.setAttribute('aria-current',b.dataset.group===group?'page':'false');}
-  const nav=$('workspace-subnav');nav.hidden=!groups[group];nav.replaceChildren();for(const [key,label]of groups[group]||[]){const b=button(label,()=>changeView(key));b.setAttribute('aria-current',key===name?'page':'false');nav.append(b);}
+  const nav=$('workspace-subnav');nav.hidden=!groups[group]||groups[group].length<2;nav.replaceChildren();for(const [key,label]of groups[group]||[]){const b=button(label,()=>changeView(key));b.setAttribute('aria-current',key===name?'page':'false');nav.append(b);}
   for(const key of ['member-content','member-lock','service-desk','project-desk','workspace-home','monitoring-note'])$(key).hidden=true;
   if(!entitlement){showLock('登录，进入你的工作台',true);return;}
   if(['overview','market','preferences','research','account'].includes(view)){$('workspace-home').hidden=false;renderWorkspace($('workspace-home'),entitlement,{view,open:changeView});return;}

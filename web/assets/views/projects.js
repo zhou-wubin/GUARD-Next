@@ -95,12 +95,14 @@ function openForm(p) {
 
 export async function render(root, params) {
   const projects = await api('/projects');
-  const size = 9;
+  const board=params.layout!=='list';
+  const size = board?Math.max(1,projects.length):9;
   const page = Math.min(pageNumber(params.page), Math.max(1, Math.ceil(projects.length / size)));
   const visible = projects.slice((page - 1) * size, page * size);
   mount(root, html`
     <div class="page-head"><div><h1>项目台账</h1><p>登记在管和拟投项目及其依赖。没有项目台账，系统只能做国别 / 标签弱提醒。</p></div>
       <div class="right">${can('analyst') ? html`<button class="btn primary" id="newBtn" type="button">＋ 新增项目</button>` : ''}</div></div>
+    <div class="guard-radar-viewbar" role="group" aria-label="团队项目视图"><button class="btn sm" type="button" data-layout="board" aria-pressed="${board}">状态看板</button><button class="btn sm" type="button" data-layout="list" aria-pressed="${!board}">项目列表</button></div>
     ${visible.length ? html`<div class="cards">${visible.map((p) => html`
       <article class="card">
         <div class="badges"><span class="eyebrow">${country(p.country)} · ${industry(p.industry)}${p.segment ? ' · ' + segment(p.industry, p.segment) : ''} · ${STATUS[p.status]}</span>${dataBadge(p.data_status)}</div>
@@ -115,6 +117,9 @@ export async function render(root, params) {
       </article>`)}</div>`
     : html`<div class="card">${empty('还没有登记项目', '新增第一个项目，并登记它的作业地点、运输路线、服务商和合同对手方。')}</div>`}
     ${pageLinks('projects', params, page, size, projects.length)}`);
+  if(board&&visible.length){const container=root.querySelector('.cards'),cards=[...container.children];container.className='guard-team-board';
+    for(const [status,label]of Object.entries(STATUS)){const col=document.createElement('section');col.className='guard-project-column';const matched=visible.map((p,i)=>p.status===status?cards[i]:null).filter(Boolean);const title=document.createElement('h2');title.textContent=label+' · '+matched.length;col.append(title,...matched);if(!matched.length){const empty=document.createElement('p');empty.className='muted small';empty.textContent='暂无项目';col.append(empty);}container.append(col);}}
+  root.querySelectorAll('[data-layout]').forEach(button=>button.addEventListener('click',()=>{const next={...params,layout:button.dataset.layout};delete next.page;navigate('projects',next);}));
   root.querySelector('#newBtn')?.addEventListener('click', () => openForm(null));
   root.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => openForm(projects.find((p) => String(p.id) === b.dataset.edit))));
   if (params.id && can('analyst')) {

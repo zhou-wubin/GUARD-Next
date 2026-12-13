@@ -96,4 +96,9 @@ export async function render(root) {
     </div>
     ${recent.length ? html`<section class="card flat work-recent"><div class="work-panel-head"><h2>近期其他研判</h2></div>
       ${decisionList(recent, { showEmpty: false })}</section>` : ''}`);
+  const columns=root.querySelector('.work-columns');
+  if(staff)columns.classList.add('guard-staff-columns');
+  const history=root.querySelector('.work-recent');
+  if(history)columns.append(history);
+  else{const panel=document.createElement('section');panel.className='card flat';mount(panel,html`<div class="work-panel-head"><h2>资料与记录</h2></div><p class="muted">当前暂无其他近期研判。</p><div class="actions"><a class="btn sm" href="#/atlas">研究国家</a><a class="btn sm" href="#/radar">查找机会</a><a class="btn sm" href="#/ask">提出问题</a></div>`);columns.append(panel);}
 }

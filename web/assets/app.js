@@ -15,7 +15,7 @@ export async function refreshCounts() {
 }
 
 startApp({
-  home: 'project-home',
+  home: 'workspace',
   before: () => updateNavigation(parseHash().name),
   routes: {
     workspace: ['今日巡检', () => import('./views/workspace.js')],
