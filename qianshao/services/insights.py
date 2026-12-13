@@ -333,7 +333,7 @@ def match(ev: Event, projects: list[Project]) -> dict:
 
 def opportunity_radar(session: Session, days: int, country: str | None = None, industry: str | None = None,
                       otype: str | None = None, mine: bool = False, stage: str | None = None,
-                      scope: str = "all", view: str = "all") -> dict:
+                      scope: str = "all", view: str = "all", q: str = "") -> dict:
     days = window(days)
     # 指定了国家就按国家筛，不再受重点范围限制（从非重点国的详情页跳过来时不会是空的）
     scope = "focus" if scope == "focus" and not country else "all"
@@ -348,6 +348,17 @@ def opportunity_radar(session: Session, days: int, country: str | None = None, i
               if (not country or country in countries_of(ev)) and (not industry or ev.industry == industry)
               and (not otype or ev.opportunity_type == otype) and (not mine or m["level"] != "low")
               and (not stage or d["stage"] == stage)]
+
+    terms = q.strip()[:200].casefold().split()
+    if terms:
+        def searchable(row):
+            ev, _, detail = row
+            fields = [ev.title, ev.summary, detail.get("issuer"), detail.get("amount"),
+                      ev.industry, *countries_of(ev),
+                      *(tx.COUNTRY_ZH.get(c, c) for c in countries_of(ev))]
+            haystack = " ".join(str(v) for v in fields if v).casefold()
+            return all(term in haystack for term in terms)
+        scored = [row for row in scored if searchable(row)]
 
     def deadline_key(d: dict) -> int:  # 还没截止的按剩余天数排，没写或已截止的排后面
         return d["days_left"] if d["days_left"] is not None and d["days_left"] >= 0 else 10_000
