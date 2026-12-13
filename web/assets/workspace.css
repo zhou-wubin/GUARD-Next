@@ -200,3 +200,20 @@
   .ask-page .page { padding-block: 12px calc(12px + env(safe-area-inset-bottom)); }
   .ask-chat { height: max(330px, calc(100dvh - var(--topbar-height) - 24px - env(safe-area-inset-bottom))); }
 }
+
+/* Radar: dense database view, scoped to the opportunity module. */
+.guard-radar-wide { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.guard-radar-wide > section { min-width: 0; }
+.guard-radar-wide .radar-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
+.guard-radar-viewbar { display: flex; align-items: center; gap: 8px; margin: 8px 0; flex-wrap: wrap; }
+.guard-radar-viewbar button[aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: -2px; font-weight: 600; }
+.guard-radar-table-wrap { overflow-x: auto; border: 1px solid var(--border, #8293a455); border-radius: 8px; }
+.guard-radar-table { width: 100%; min-width: 840px; border-collapse: collapse; font-size: 13px; text-align: left; }
+.guard-radar-table th, .guard-radar-table td { padding: 10px 12px; vertical-align: top; border-bottom: 1px solid var(--border, #8293a433); }
+.guard-radar-table th { font-size: 12px; font-weight: 600; white-space: nowrap; background: var(--surface-2, #8293a415); }
+.guard-radar-table tbody tr:last-child td { border-bottom: 0; }
+.guard-radar-table tbody tr:hover { background: #8293a410; }
+.guard-radar-table td:first-child { min-width: 230px; max-width: 420px; }
+.guard-radar-table td:last-child { white-space: nowrap; }
+.guard-radar-title { font-weight: 600; overflow-wrap: anywhere; }
+.guard-radar-table td .small { margin-top: 4px; overflow-wrap: anywhere; }
