@@ -1,6 +1,6 @@
 // Guard Radar 机会雷达：招标、政策利好、资金合作等机会信号，按与在管项目的匹配度排序。
 // 匹配只说明「值得看」，机会是否成立仍要人去核实（接近 ≠ 证据）。默认看全部国家。
-import { api, badge, country, dataBadge, empty, fmtDate, html, industry, mount, navigate, options, raw, state, zh } from '../app.js';
+import { api, badge, can, openDrawer, safeUrl, toast, country, dataBadge, empty, fmtDate, html, industry, mount, navigate, options, raw, state, zh } from '../app.js';
 import { listPreview, pageLinks, pageNumber } from '../lists.js';
 
 const WINDOWS = { 30: '近 30 天', 90: '近 90 天', 365: '近一年' };
@@ -32,7 +32,7 @@ function card(e) {
     ${e.summary ? html`<p class="small muted clamp-2">${e.summary}</p>` : ''}
     <div class="small"><span class="muted">匹配理由：</span>${e.match.reasons.join('；')}</div>
     ${e.match.signals.length ? html`<div class="badges">${e.match.signals.map((s) => badge(s))}</div>` : ''}
-    <div class="actions"><a class="btn sm" href="#/events?id=${e.id}">查看原文与证据</a>
+    <div class="actions"><button type="button" class="btn sm" data-preview="${e.id}">查看原文与证据</button>
       <a class="btn sm" href="#/atlas?c=${e.country}">${country(e.country)}国别洞察</a></div>
   </article>`;
 }
@@ -51,7 +51,7 @@ function opportunityTable(items) {
           <td>${d.issuer || '未披露'}<div class="small muted">${d.amount || '金额未披露'}</div></td>
           <td>${d.deadline ? deadline(d) : html`<span class="muted">未披露</span>`}</td>
           <td>${badge(label, variant)}<div class="small muted">${(e.match.reasons || []).join('；')}</div></td>
-          <td><a class="btn sm" href="#/events?id=${e.id}">核验详情</a></td>
+          <td><button type="button" class="btn sm" data-preview="${e.id}">核验详情</button></td>
         </tr>`;
       })}</tbody>
     </table></div>`;
@@ -161,6 +161,23 @@ export async function render(root, params) {
       </aside>
     </div>`);
 
+  root.querySelectorAll('[data-preview]').forEach(button => button.addEventListener('click', async () => {
+    button.disabled = true;
+    try {
+      const e = await api('/events/' + encodeURIComponent(button.dataset.preview));
+      if (!button.isConnected) return;
+      const d = e.opportunity_detail || {};
+      openDrawer(e.title, html`<div class="badges">${dataBadge(e.data_status)}${badge(zh('evidence_levels', e.evidence_level))}</div>
+        <p>${e.summary || '暂无摘要，请核对原始资料。'}</p>
+        <dl class="kv"><dt>国家</dt><dd>${country(e.country)}</dd><dt>行业</dt><dd>${industry(e.industry)}</dd>
+          <dt>采购方</dt><dd>${d.issuer || '未披露'}</dd><dt>金额</dt><dd>${d.amount || '未披露'}</dd>
+          <dt>截止</dt><dd>${d.deadline || '未披露'}</dd><dt>核验状态</dt><dd>${({unreviewed:'未核验',confirmed:'已确认',rejected:'已否定'})[e.review_status] || '未知'}</dd></dl>
+        <h3>原始信源</h3>
+        ${e.articles?.length ? html`<div class="article-list">${e.articles.map(a => html`<a href="${safeUrl(a.url)}" target="_blank" rel="noopener noreferrer">${a.title}<div class="small muted">${a.source} · ${fmtDate(a.published_at)}</div></a>`)}</div>` : html`<p class="muted">暂无原始链接</p>`}
+        <p class="small muted">匹配及摘要不是投标资格或真实性保证，请核对原始公告。</p>`,
+        {foot: html`<a class="btn" href="#/events?id=${e.id}">完整证据</a>${can('analyst') && e.kind === 'opportunity' && e.review_status !== 'rejected' ? html`<a class="btn primary" href="#/projects?from_event=${e.id}">登记拟投项目</a>` : ''}`});
+    } catch(err) { toast(err.message, 'error'); } finally { button.disabled = false; }
+  }));
   root.querySelectorAll('[data-layout]').forEach(button => button.addEventListener('click', () => {
     const next = { ...params, layout: button.dataset.layout };
     delete next.page;
