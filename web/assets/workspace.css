@@ -217,3 +217,8 @@
 .guard-radar-table td:last-child { white-space: nowrap; }
 .guard-radar-title { font-weight: 600; overflow-wrap: anywhere; }
 .guard-radar-table td .small { margin-top: 4px; overflow-wrap: anywhere; }
+
+.guard-project-board {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start;}
+.guard-project-lane {padding:12px;border:1px solid var(--border,#8293a455);border-radius:8px;min-width:0;}
+.guard-project-lane .card {margin:8px 0;overflow-wrap:anywhere;}
+@media(max-width:760px){.guard-project-board{grid-template-columns:1fr;}}
