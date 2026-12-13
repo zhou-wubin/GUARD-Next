@@ -86,8 +86,16 @@ export async function render(root, params) {
     with_amount: d.items.filter((e) => e.detail.amount).length,
   } : d.totals;
   const focusOnly = d.scope === 'focus';
-  const page = Math.min(pageNumber(params.page), Math.max(1, Math.ceil(d.items.length / PAGE_SIZE)));
-  const visible = d.items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const keyword = String(params.q || '').trim().slice(0, 200);
+  const terms = keyword.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  const items = d.items.filter((e) => {
+    const haystack = [e.title, e.summary, e.detail?.issuer, e.detail?.amount,
+      country(e.country), industry(e.industry), ...(e.countries || []).map(country)]
+      .filter(Boolean).join(' ').toLocaleLowerCase();
+    return terms.every((term) => haystack.includes(term));
+  });
+  const page = Math.min(pageNumber(params.page), Math.max(1, Math.ceil(items.length / PAGE_SIZE)));
+  const visible = items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const m = state.meta;
   const filtered = t.shown !== t.all;
   const byCountry = d.by_country.map(([iso, n]) => [country(iso), n]);
@@ -103,6 +111,9 @@ export async function render(root, params) {
       <div class="kpi ${t.due_soon ? 'amber' : ''}"><span>30 天内截止</span><b>${t.due_soon}</b><small>有明确截止日期的 ${t.open_deadlines} 条 · 写明金额的 ${t.with_amount} 条</small></div>
     </div>
     <div class="card flat"><form class="filters" id="filters">
+      <input name="q" type="search" maxlength="200" value="${keyword}" aria-label="搜索当前机会列表" placeholder="搜索项目、采购方或关键词" />
+      <button type="submit" class="btn">搜索</button>
+      <a class="btn ghost" href="#/${route}">重置筛选</a>
       <select name="days" aria-label="公告时间范围">${options(WINDOWS, days)}</select>
       <select name="country" aria-label="国家">${options(m.countries, params.country, { blank: '全部国家' })}</select>
       <select name="industry" aria-label="行业">${options(m.industries, params.industry, { blank: '全部行业' })}</select>
@@ -111,16 +122,16 @@ export async function render(root, params) {
       <label class="inline-check"><input type="checkbox" name="focus" value="1" ${focusOnly ? raw('checked') : ''} ${params.country ? raw('disabled') : ''} />只看湖南重点国</label>
       ${!matching ? html`<label class="inline-check"><input type="checkbox" name="mine" value="1" ${params.mine === '1' ? raw('checked') : ''} />只看与我相关</label>` : ''}
     </form></div>
-    <div class="info-note">${d.rule}</div>
+    <div class="info-note">${d.rule}${keyword ? " · 关键词仅检索当前返回的机会；上方统计及右侧分布不随关键词变化。" : ""}</div>
 
     <div class="radar-layout">
       <section>
-        <div class="section-head"><h2>${matching ? `匹配机会 ${t.shown} 条` : `共 ${t.shown} 条`}</h2>
+        <div class="section-head"><h2>${keyword ? `搜索结果 ${items.length} 条` : matching ? `匹配机会 ${items.length} 条` : `共 ${items.length} 条`}</h2>
           <span class="muted">${deadlines ? '按公告截止日排序' : '高匹配在前；同级先看快截止的'}</span></div>
         ${visible.length ? deadlines ? deadlineGroups(visible) : html`<div class="list">${visible.map(card)}</div>`
         : html`<div class="card flat">${empty(deadlines ? '暂无有明确截止日期的有效公告' : '没有符合条件的机会信号',
-          deadlines || filtered ? '可以扩大公告时间范围或调整国家筛选。' : '可以调整范围，或在管理工作台补充招标和投资新闻信源。')}</div>`}
-        ${pageLinks(route, params, page, PAGE_SIZE, d.items.length)}
+          keyword ? '试试其他关键词，或重置筛选。' : deadlines || filtered ? '可以扩大公告时间范围或调整国家筛选。' : '可以调整范围，或在管理工作台补充招标和投资新闻信源。')}</div>`}
+        ${pageLinks(route, params, page, PAGE_SIZE, items.length)}
       </section>
       <aside class="radar-side">
         <section class="card viz-root"><div class="section-head"><h2>按国家</h2></div>
@@ -133,8 +144,11 @@ export async function render(root, params) {
     </div>`);
 
   const form = root.querySelector('#filters');
-  form.addEventListener('change', () => {
+  const apply = () => {
     const next = Object.fromEntries([...new FormData(form)].filter(([k, v]) => v && k !== 'focus'));
+    if (next.q) next.q = next.q.trim();
     navigate(route, form.elements.focus.checked && !next.country ? { ...next, scope: 'focus' } : next);
-  });
+  };
+  form.addEventListener('submit', (event) => { event.preventDefault(); apply(); });
+  form.addEventListener('change', (event) => { if (event.target.name !== 'q') apply(); });
 }
