@@ -22,6 +22,7 @@ from ..services import audit, auth, jobs, quality, taxonomy_store
 from ..services import settings as config_store
 from ..services.relabel import relabel
 from .auth_routes import user_out
+from ..models import ClientServiceRequest
 from .deps import require
 
 router = APIRouter(prefix="/api/admin", dependencies=[Depends(require("operator"))])
@@ -63,6 +64,8 @@ def overview(session: Session = DB):
     usage = [_usage_out(r) for r in session.scalars(select(LlmUsage).where(LlmUsage.day == now.date())).all()]
     cfg = config_store.get_all(session)
     return {
+        "service_counts": dict(session.execute(select(ClientServiceRequest.status, func.count())
+                                .group_by(ClientServiceRequest.status)).all()),
         "sources": {"total": len(sources), "enabled": sum(s.enabled for s in sources),
                     "error": sum(1 for s in sources if s.enabled and s.last_status == "error")},
         "today": {

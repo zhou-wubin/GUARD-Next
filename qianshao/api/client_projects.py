@@ -13,6 +13,7 @@ from ..models import ClientProject, ClientProjectCheck, ClientProjectNotice, Cli
 from ..services import audit, membership
 from ..taxonomy import COUNTRY_ZH, INDUSTRIES
 from .deps import current_user
+from .client_services import STATES, next_action
 from .public import public_link, public_news, procurement_today
 
 router=APIRouter(prefix="/api/member/projects",tags=["客户项目中心"])
@@ -121,8 +122,24 @@ def detail(ident:int,user:User=Depends(current_user),session:Session=Depends(get
     checks=session.scalars(select(ClientProjectCheck).where(ClientProjectCheck.project_id==row.id).order_by(ClientProjectCheck.updated_at.desc())).all()
     requests=session.scalars(select(ClientServiceRequest).join(ClientProjectService,ClientProjectService.request_id==ClientServiceRequest.id)
             .where(ClientProjectService.project_id==row.id,ClientServiceRequest.user_id==user.id).order_by(ClientServiceRequest.updated_at.desc())).all()
+    # An assessment ordered before project creation is discoverable by its original
+    # notice. Never create a new relation or expose another buyer's request.
+    related = []
+    if links:
+        related = session.scalars(select(ClientServiceRequest).where(
+            ClientServiceRequest.user_id == user.id,
+            ClientServiceRequest.notice_id.in_([link.article_id for link in links]),
+            ~ClientServiceRequest.id.in_(select(ClientProjectService.request_id)),
+        ).order_by(ClientServiceRequest.updated_at.desc())).all()
+
+    def summary(request):
+        return {'id':request.id, 'title':request.title, 'status':request.status,
+                'status_name':STATES[request.status], 'next_action':next_action(request)[0],
+                'updated_at':stamp(request.updated_at)}
+
     return project_out(row)|{'notices':[r.snapshot|{'snapshot_at':stamp(r.saved_at)} for r in links],
-            'checks':[check_out(c) for c in checks],'services':[{'id':r.id,'title':r.title,'status':r.status} for r in requests],
+            'checks':[check_out(c) for c in checks],'services':[summary(r) for r in requests],
+            'notice_services':[summary(r) for r in related],
             'can_edit':True}
 
 @router.get('/{ident}/context')

@@ -118,3 +118,20 @@ def test_shared_public_shell_and_workbench_naming(setup):
     assert all(label in html for label in ['工作台','市场与情报','项目管理','研究与研判','我的关注','我的服务','账号与权益'])
     assert '/assets/member.js' in html
     for path in ['/about.html','/member.html','/login.html']:assert c.get(path).status_code==302
+
+
+def test_notice_research_can_be_found_after_project_creation_without_sharing(setup):
+    _,login,notice=setup
+    a,b=login('a'),login('b')
+    body={'service':'research','notice_id':notice,'title':'Earlier research','brief':'Check qualifications'}
+    original=a.post('/api/member/services',json=body).json()
+    assert b.post('/api/member/services',json=body|{'title':'Other buyer'}).status_code==201
+    p=project(a)
+    url='/api/member/projects/'+str(p['id'])
+    assert not a.get(url).json()['notice_services']
+    assert a.put(f'{url}/notices/{notice}').status_code==200
+    result=a.get(url).json()
+    assert [r['id'] for r in result['notice_services']]==[original['id']]
+    assert not result['services']
+    assert a.get('/api/member/services/'+str(original['id'])).json()['project_id'] is None
+    assert b.get(url).status_code==404

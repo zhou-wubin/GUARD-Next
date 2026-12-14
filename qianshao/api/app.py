@@ -101,7 +101,8 @@ def create_app() -> FastAPI:
         who = _user_from_cookie(request)
         if who:
             if who[1] == "client":
-                return RedirectResponse("/member", status_code=302)
+                target = next if next.startswith(("/member?", "/member#")) and "\\" not in next else "/member"
+                return RedirectResponse(target, status_code=302)
             target = "/"
             if next.startswith("/") and not next.startswith("//") and "\\" not in next:
                 if urlsplit(next).path in FRONT_PAGES | ADMIN_PAGES | STAFF_ONLY | {"/member"}:

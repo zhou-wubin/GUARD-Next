@@ -153,6 +153,10 @@ export function renderAccount(el, { switchLink } = {}) {
     <summary><span class="avatar">${(u.display_name || u.username).slice(0, 1)}</span><span class="label">${u.display_name || u.username}</span></summary>
     <div class="account-menu">
       <div class="account-head"><b>${u.display_name || u.username}</b><span class="muted small">${u.username} · ${u.role_zh}</span></div>
+      <a href="/about">公开门户</a>
+      <a href="/member">个人工作台</a>
+      ${can('operator') && !document.body.classList.contains('admin') ? html`<a href="/admin/#/client-services">客户服务队列</a>` : ''}
+      ${document.body.classList.contains('admin') ? html`<a href="/#/workspace">团队工作台</a>` : ''}
       ${switchLink ? html`<a href="${switchLink.href}">${switchLink.label}</a>` : ''}
       <button type="button" data-act="theme">${themeLabel()}</button>
       <button type="button" data-act="password">修改密码</button>

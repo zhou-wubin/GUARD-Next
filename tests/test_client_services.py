@@ -135,3 +135,47 @@ def test_existing_service_without_park_stays_usable(setup):
     created = create(a)
     assert created['park'] is None
     assert a.get(f"/api/member/services/{created['id']}").json()['park'] is None
+
+
+def test_service_handoff_draft_expiry_and_refreshed_quote(setup, monkeypatch):
+    from qianshao.api import client_services
+    users, login = setup
+    a, op, b = login('a'), login('op'), login('b')
+    ident = create(a)['id']
+    url = f'/api/admin/client-services/{ident}'
+    mine = f'/api/member/services/{ident}'
+    draft = quote(users['op'].id, status='clarifying')
+    assert op.put(url, json=draft).status_code == 200
+    for entry in [a.get(mine).json(), a.get('/api/member/services').json()['items'][0]]:
+        assert not entry['can_confirm'] and not entry['scope']
+        assert entry['quote_cny'] is None and entry['due_date'] is None
+    assert op.get(url).json()['scope'] == draft['scope']
+    assert op.put(url, json=quote(users['op'].id, revision=2)).status_code == 200
+    assert op.get('/api/admin/overview').json()['service_counts']['quoted'] == 1
+    assert a.get('/api/member/overview').json()['services'][0]['status_name']=='待确认方案'
+    assert b.get('/api/member/overview').json()['services']==[]
+    assert a.get(mine).json()['can_confirm']
+    tomorrow = date.today()+timedelta(days=11)
+    monkeypatch.setattr(client_services,'business_day',lambda:tomorrow)
+    assert not a.get(mine).json()['can_confirm']
+    assert a.post(mine+'/confirm',json={'revision':3}).status_code == 409
+    fresh=quote(users['op'].id,revision=3,due_date=str(tomorrow+timedelta(days=2)))
+    assert op.put(url,json=fresh).status_code == 200
+    assert a.post(mine+'/confirm',json={'revision':3}).status_code == 409
+    assert a.post(mine+'/confirm',json={'revision':4}).status_code == 200
+    assert op.get('/api/admin/client-services?status=confirmed').json()['total']==1
+    assert op.get('/api/admin/client-services?status=quoted').json()['items']==[]
+    assert a.get('/api/member/procurement').status_code==403
+
+
+def test_queue_counts_and_paging_cover_old_requests(setup,session):
+    users, login=setup
+    for i in range(53):
+        session.add(ClientServiceRequest(user_id=users['a'].id,service='research',title=str(i),brief='sample',status='submitted'))
+    session.commit()
+    op=login('op')
+    first=op.get('/api/admin/client-services').json()
+    last=op.get('/api/admin/client-services?offset=50').json()
+    assert first['total']==53 and first['counts']=={'submitted':53}
+    assert len({item['id'] for item in first['items']+last['items']})==53
+    assert op.get('/api/admin/client-services?status=typo').status_code==422

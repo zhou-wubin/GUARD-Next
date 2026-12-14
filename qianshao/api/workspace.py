@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from ..db import get_session,utcnow
 from ..models import ClientProjectCheck,ClientPreference,ClientProject,ClientServiceRequest,EditorialEntry,ProcurementFollow,ProcurementSearch,User
 from ..services import membership
+from .client_services import STATES, next_action
 from ..taxonomy import COUNTRY_ZH,INDUSTRIES
 from .deps import current_user
 from .editorial import entry_out
@@ -53,7 +54,9 @@ def overview(user:User=Depends(current_user),session:Session=Depends(get_session
         if prefs['countries'] and allowed:countries=list(set(prefs['countries'])&set(allowed)) or ['__NO_MATCH__']
         data=procurement_catalog(session,limit=4,allowed_countries=countries,allowed_categories=scope.get('categories'))
         notices=data['items'];notice_total=data['total'];due_soon=data['stats']['due_soon']
-    services=session.scalars(select(ClientServiceRequest).where(ClientServiceRequest.user_id==user.id).order_by(ClientServiceRequest.updated_at.desc()).limit(3)).all()
+    services=session.scalars(select(ClientServiceRequest).where(ClientServiceRequest.user_id==user.id).order_by(
+        (ClientServiceRequest.status == 'quoted').desc(), ClientServiceRequest.status == 'closed',
+        ClientServiceRequest.updated_at.desc()).limit(3)).all()
     tasks=session.execute(select(ClientProjectCheck,ClientProject.name).join(
         ClientProject,ClientProject.id==ClientProjectCheck.project_id).where(
         ClientProject.user_id==user.id,ClientProject.stage!='archived',
@@ -71,5 +74,5 @@ def overview(user:User=Depends(current_user),session:Session=Depends(get_session
                   'searches':count(ProcurementSearch,ProcurementSearch.user_id==user.id,ProcurementSearch.enabled.is_(True)),
                   'projects':count(ClientProject,ClientProject.user_id==user.id,ClientProject.stage!='archived'),
                   'services':count(ClientServiceRequest,ClientServiceRequest.user_id==user.id,ClientServiceRequest.status!='closed')},
-        'services':[{'id':r.id,'title':r.title,'status':r.status} for r in services],
+        'services':[{'id':r.id,'title':r.title,'status':r.status,'status_name':STATES[r.status],'next_action':next_action(r)[0]} for r in services],
         'research':[x for x in research(user,session)['items'] if not x['locked']][:3]}

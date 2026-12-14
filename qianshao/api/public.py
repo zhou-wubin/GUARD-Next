@@ -3,6 +3,7 @@
 from datetime import date, timedelta, timezone
 from ipaddress import ip_address
 import re
+from hashlib import sha256
 from typing import Literal
 from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
@@ -180,6 +181,11 @@ def procurement_catalog(session, q="", country="", category="", status="active",
             "coverage": "世界银行公开采购信源；检索最近收录的最多 2000 条公告，其他资金方请使用官方入口。"}
 
 
+def preview_key(item):
+    # Stable across reordering. A key is only a locator, never a grant.
+    return sha256(item["url"].encode()).hexdigest()[:32]
+
+
 @router.get("/procurement")
 def public_procurement(response: Response, session: Session = Depends(get_session)):
     # 固定三个预览，不接受关键词、国家、偏移或 limit。不能靠轮换参数遍历会员库。
@@ -187,5 +193,6 @@ def public_procurement(response: Response, session: Session = Depends(get_sessio
     fields = ("title", "country_name", "category_name", "deadline", "stage_name")
     response.headers["Cache-Control"] = "public, max-age=60"
     return {"items": [{key: item[key] for key in fields} for item in data["items"]],
+            "preview_keys": [preview_key(item) for item in data["items"]],
             "indexed_count": data["indexed_count"], "active_count": data["total"],
             "preview_limit": 3, "membership_required": True, "as_of_date": data["as_of_date"]}

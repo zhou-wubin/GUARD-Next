@@ -132,3 +132,27 @@ def test_official_source_monitor_detects_changes_without_rewriting_content(sessi
     assert row.source_check_status=='changed' and row.body=='EDITORIAL_BODY' and row.event_start==date(2027,2,8)
     row.source_checked_at=None;session.commit();editorial.refresh_sources();session.expire_all()
     assert session.get(EditorialEntry,row.id).source_check_status=='changed'
+
+
+def test_public_preview_handoff_preserves_access_and_notice(setup, session):
+    app, users = setup
+    guest, buyer = client(app), client(app, 'customer')
+    page = guest.get('/api/public/procurement').json()
+    key = page['preview_keys'][0]
+    path = '/api/member/preview/' + key
+    target = '/member#notices/' + key
+    assert buyer.get('/login', params={'next':target}).headers['location'] == target
+    assert buyer.get('/login', params={'next':'/admin/'}).headers['location'] == '/member'
+    assert guest.get(path).status_code == 401
+    assert buyer.get(path).status_code == 403
+    session.add(Membership(user_id=users['customer'].id,enabled=True,expires_at=db.utcnow()+timedelta(days=2)))
+    session.commit()
+    notice = buyer.get(path).json()
+    assert notice['title'] == page['items'][0]['title']
+    assert buyer.get('/api/member/preview/'+'a'*32).status_code == 404
+    assert buyer.put('/api/member/follows/'+str(notice['id']), json={'stage':'saved','note':'personal'}).status_code == 200
+    assert buyer.get(path).json()['follow']['note'] == 'personal'
+    source = session.scalar(select(Source).where(Source.name=='WB'))
+    source.public_listing = False
+    session.commit()
+    assert buyer.get(path).status_code == 404

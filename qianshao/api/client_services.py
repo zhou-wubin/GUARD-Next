@@ -53,10 +53,38 @@ class ReviewIn(RevisionIn):
 
 def stamp(value): return value.isoformat()+"Z" if value else None
 
+def business_day():
+    return datetime.now(ZoneInfo("Asia/Shanghai")).date()
+
+
+def next_action(row):
+    """One state machine, with different instructions for each participant."""
+    if row.status == "quoted":
+        if not row.due_date or row.due_date < business_day():
+            return ("交付日期已过，请联系运营更新方案", "请更新交付日期并重新报价", False)
+        return ("请核对并确认方案", "等待客户确认方案", True)
+    if row.status in ("confirmed", "in_progress") and row.due_date and row.due_date < business_day():
+        return ("交付已逾期，可联系运营", "交付逾期，请跟进并回复客户", False)
+    customer, operator = {
+        "submitted": ("等待运营受理", "受理需求并分配负责人"),
+        "clarifying": ("查看沟通记录，按需补充资料", "核对需求并准备方案"),
+        "confirmed": ("方案已确认，等待启动", "确认执行安排并启动服务"),
+        "in_progress": ("服务进行中，可查看进展", "跟进交付进度"),
+        "delivered": ("查看交付说明和成果", "核对反馈后结束服务"),
+        "closed": ("服务已结束，可回顾记录", "已结束"),
+    }[row.status]
+    return customer, operator, False
+
+
 def output(row, internal=False):
     data = {key: getattr(row,key) for key in ["id", "service", "title", "country", "industry", "brief", "notice_id", "status", "quote_cny", "scope", "revision"]}
     data.update(service_name=SERVICES[row.service],status_name=STATES[row.status],due_date=str(row.due_date) if row.due_date else None,
                 confirmed_at=stamp(row.confirmed_at),created_at=stamp(row.created_at),updated_at=stamp(row.updated_at))
+    customer, operator, confirmable = next_action(row)
+    data["next_action"] = operator if internal else customer
+    data["can_confirm"] = confirmable and not internal
+    if not internal and row.status != "quoted" and not row.confirmed_at:
+        data.update(quote_cny=None, scope="", due_date=None)
     if internal: data.update(user_id=row.user_id,owner_id=row.owner_id,internal_note=row.internal_note)
     return data
 
@@ -133,16 +161,28 @@ def reply(ident:int,body:MessageIn,user:User=Depends(current_user),session:Sessi
 def confirm(ident:int,body:RevisionIn,user:User=Depends(current_user),session:Session=Depends(get_session)):
     row=get_row(session,ident,user)
     if row.status!='quoted': raise HTTPException(409,"当前没有待确认的方案")
+    if not next_action(row)[2]:
+        raise HTTPException(409,"交付日期已过，请运营更新方案后再确认")
     cas(session,row,body.revision,{"status":"confirmed","confirmed_at":utcnow()})
     add_message(session,row,user,f"客户确认方案：人民币 {row.quote_cny} 元；交付日期 {row.due_date}。\n服务范围：{row.scope}\n此确认不代表已付款或会员已开通。",'system')
     audit.record(session,user,"service.confirm","client_service",ident,"客户确认报价与服务范围")
     session.commit();return detail_out(session,row)
 
 @admin_router.get("")
-def queue(session:Session=Depends(get_session)):
-    users={u.id:u for u in session.scalars(select(User))}
-    rows=session.scalars(select(ClientServiceRequest).order_by(ClientServiceRequest.updated_at.desc()).limit(200))
-    return {"items":[output(r,True)|{"customer":users[r.user_id].display_name,"username":users[r.user_id].username} for r in rows],
+def queue(status: str = "", offset: int = 0, session: Session = Depends(get_session)):
+    if (status and status not in STATES) or offset < 0:
+        raise HTTPException(422, "请选择有效的状态和页码")
+    model = ClientServiceRequest
+    query = select(model)
+    if status:
+        query = query.where(model.status == status)
+    counts = dict(session.execute(select(model.status, func.count()).group_by(model.status)).all())
+    total = counts.get(status, 0) if status else sum(counts.values())
+    rows = session.scalars(query.order_by(model.status == "closed", model.updated_at.desc(),
+                                          model.id.desc()).offset(offset).limit(50)).all()
+    users = {u.id: u for u in session.scalars(select(User).where(
+        (User.id.in_([row.user_id for row in rows])) | User.role.in_(["operator", "admin"])))}
+    return {"total":total, "counts":counts, "offset":offset, "limit":50, "items":[output(r,True)|{"customer":users[r.user_id].display_name,"username":users[r.user_id].username} for r in rows],
             "owners":[{"id":u.id,"name":u.display_name} for u in users.values() if u.active and u.role in ['operator','admin']]}
 
 @admin_router.get("/{ident}")
@@ -152,11 +192,13 @@ def admin_detail(ident:int,session:Session=Depends(get_session)):
 @admin_router.put("/{ident}")
 def review(ident:int,body:ReviewIn,user:User=Depends(require("operator")),session:Session=Depends(get_session)):
     row=get_row(session,ident)
+    if row.status == "closed":
+        raise HTTPException(409, "需求已结束，请另建需求")
     if body.status not in TRANSITIONS[row.status]: raise HTTPException(409,"状态转换不允许；方案须由客户确认后再开始服务")
     if body.owner_id:
         owner=session.get(User,body.owner_id)
         if owner is None or not owner.active or owner.role not in ['operator','admin']: raise HTTPException(422,"请选择有效的运营或管理员作为负责人")
-    if body.status=='quoted' and (not body.scope.strip() or body.quote_cny is None or not body.due_date or body.due_date<datetime.now(ZoneInfo("Asia/Shanghai")).date() or not body.owner_id):
+    if body.status=='quoted' and (not body.scope.strip() or body.quote_cny is None or not body.due_date or body.due_date<business_day() or not body.owner_id):
         raise HTTPException(422,"报价须填写负责人、人民币金额、具体范围与未过期的交付日期")
     if row.confirmed_at and (row.quote_cny!=body.quote_cny or row.scope!=body.scope or row.due_date!=body.due_date):
         raise HTTPException(409,"已确认的报价与范围不能覆盖；范围变更请另建需求并重新确认")

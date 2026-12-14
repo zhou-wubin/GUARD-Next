@@ -12,11 +12,17 @@ function productionChart(rows) {
 export async function render(root) {
   const o = await api('/admin/overview');
   const failed = o.last_runs.filter(r => ['partial','error'].includes(r.status));
+  const counts = o.service_counts || {};
   const llm = o.llm;
   mount(root, html`
     <div class="page-head"><div><h1>数据运营中台</h1><p>采集、打标、推送的运行状态。数字按服务器所在时区的今天统计。</p></div>
       <div class="right"><a class="btn primary" href="#/tasks">去采集与任务</a></div></div>
 
+    <section class="card service-inbox">
+      <div class="section-head"><h2>客户服务</h2><a href="#/client-services">全部需求 →</a></div>
+      <div class="service-steps">${[['submitted','待受理'],['clarifying','沟通中'],['quoted','待客户确认'],['confirmed','待启动'],['in_progress','进行中'],['delivered','已交付']].map(([key,label])=>html`
+        <a href="#/client-services?status=${key}"><span>${label}</span><strong>${counts[key]||0}</strong></a>`)}</div>
+    </section>
     ${o.worker.stale ? html`<div class="rule-note"><b>定时采集没有在跑：</b>${o.worker.last_scheduled_run
       ? `最近一次定时采集在 ${fmtDate(o.worker.last_scheduled_run, true)}，已超过 2 小时。`
       : '还没有任何定时采集记录。'}请确认服务器上的 worker 进程（qianshao worker）在运行。</div>` : ''}

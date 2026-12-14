@@ -121,3 +121,21 @@ body:has([role="dialog"][aria-modal="true"]:not([hidden])) .guard-theme-toggle{d
   .drawer-foot .btn{min-height:40px;font-size:12px;line-height:1.35}
   .drawer-foot .btn:only-child,.drawer-foot .btn:last-child:nth-child(odd){grid-column:1/-1}
 }
+
+/* Customer handoff and operations queue */
+.service-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px}
+.service-steps a,.service-tabs a{color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:10px 12px}
+.service-steps a{display:grid;gap:6px;font-size:12px}
+.service-steps strong{font-size:22px;font-variant-numeric:tabular-nums}
+.service-steps a:hover,.service-tabs a:is(:hover,[aria-current=page]){background:var(--brand-soft);color:var(--brand-deep);border-color:var(--brand)}
+.service-tabs{display:flex;flex-wrap:wrap;gap:8px}
+.service-tabs a{font-size:12px;white-space:nowrap}
+.service-tabs b{margin-left:4px}
+#service-edit{scroll-margin-top:86px;overflow-wrap:anywhere}
+#service-queue{padding:14px;overflow-x:auto}
+#service-queue td{min-width:90px;white-space:normal;overflow-wrap:anywhere}
+#service-queue td:first-child{min-width:180px}
+#service-queue td:nth-child(3){min-width:140px}
+.service-next,.service-attention{padding:12px 16px;border-left:3px solid var(--mint,var(--brand));background:var(--panel);line-height:1.65}
+.service-attention a{display:block;padding-block:8px}
+.member-invitation a{display:inline-flex;margin:4px}

@@ -10,7 +10,7 @@ from ..db import get_session, utcnow
 from ..models import Article, Membership, MembershipRequest, ProcurementFollow, ProcurementSearch, SavedNoticeSnapshot, Source, User, ProcurementRevision, ProcurementUpdateRead
 from ..services import audit, auth, membership
 from .deps import current_user, require
-from .public import _procurement_item, procurement_catalog, procurement_today
+from .public import _procurement_item, procurement_catalog, procurement_today, preview_key
 
 router = APIRouter(prefix="/api/member", tags=["会员工作台"])
 admin_router = APIRouter(prefix="/api/admin/memberships", dependencies=[Depends(require("admin"))])
@@ -122,6 +122,14 @@ def detail(notice_id: int, user: User = Depends(member), session: Session = Depe
     return item | {"body": (article.summary or "")[:12000], "follow": follow_out(follow) if follow else None,
                    "verification": "已接入世界银行结构化公告；参与资格、附件、更正与准确截止时刻请核对官方原文。", 
                    "checklist": ["核对公告编号、最新更正和附件", "核对企业资格、类似业绩及联合体要求", "确认报名、投标保证金和提交渠道", "确认截止时刻、时区与材料语言"]}
+
+
+@router.get("/preview/{key}")
+def resolve_preview(key: str, user: User = Depends(member), session: Session = Depends(get_session)):
+    for item in procurement_catalog(session, public_only=True, limit=3)["items"]:
+        if preview_key(item) == key:
+            return detail(item["id"], user, session)
+    raise HTTPException(404, "这条公告已退出公开精选，请按标题检索最新公告。")
 
 
 @router.get("/follows")
