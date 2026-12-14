@@ -9,6 +9,8 @@ const MATCH = { high: ['高匹配', 'brand'], medium: ['可关注', 'blue'], low
 
 function deadline(d) {
   if (!d.deadline) return '';
+  if (d.days_left === 0) return badge('今天截止', 'amber');
+  if (d.days_left === 1) return badge('明天截止', 'amber');
   if (d.days_left < 0) return badge(`已于 ${d.deadline} 截止`);
   return badge(`截止 ${d.deadline} · 剩 ${d.days_left} 天`, d.days_left <= 14 ? 'amber' : 'brand');
 }
@@ -97,16 +99,6 @@ export async function render(root, params) {
   const keyword = String(params.q || '').trim().slice(0, 200);
   if (keyword) query.set('q', keyword);
   const d = await api('/radar?' + query);
-  const t = matching ? {
-    all: d.items.length,
-    shown: d.items.length,
-    high: d.items.filter((e) => e.match.level === 'high').length,
-    medium: d.items.filter((e) => e.match.level === 'medium').length,
-    countries: d.by_country.length,
-    open_deadlines: d.items.filter((e) => e.detail.days_left != null && e.detail.days_left >= 0).length,
-    due_soon: d.items.filter((e) => e.detail.days_left != null && e.detail.days_left >= 0 && e.detail.days_left <= 30).length,
-    with_amount: d.items.filter((e) => e.detail.amount).length,
-  } : d.totals;
   const focusOnly = d.scope === 'focus';
   const items = d.items;
   const tableMode = !deadlines && params.layout !== 'cards';
@@ -127,15 +119,10 @@ export async function render(root, params) {
     }
     return '#/' + view + (filters.size ? '?' + filters : '');
   }
-  const filtered = t.shown !== t.all;
-  const byCountry = d.by_country.map(([iso, n]) => [country(iso), n]);
-  const maxCountry = Math.max(1, ...byCountry.map(([, n]) => n));
-
   mount(root, html`
-    <header class="radar-heading"><div><p class="eyebrow">RADAR / OPPORTUNITY DATABASE</p><h1>${route==='radar'?'商业情报数据库':title}</h1><p>从公告、采购方与关键日期开始，核对证据，再决定下一步。</p></div>
-      <div class="radar-heading-actions"><a class="btn" href="${viewLink('radar-deadlines')}">截止日历</a><a class="btn primary" href="${viewLink('radar-matches')}">查看项目匹配 ↗</a></div></header>
+    <header class="radar-heading"><div><h1>${route==='radar'?'商业情报数据库':title}</h1></div>
+      <div class="radar-heading-actions"><span class="small muted">${WINDOWS[days]} · ${matching?'匹配结果':'筛选前'} ${matching ? items.length : d.totals.all} 条</span></div></header>
     <nav class="radar-tabs" aria-label="商机数据库视图">${Object.entries(VIEWS).map(([key,[label]])=>html`<a href="${viewLink(key)}" aria-current="${key===route?'page':'false'}">${key==='radar'?'全部商机':label}</a>`)}</nav>
-    <div class="radar-summary"><span><b>${t.all}</b>机会信号</span><span><b>${t.high}</b>高匹配</span><span><b>${t.due_soon}</b>30 天内截止</span><small>${WINDOWS[days]} · ${focusOnly?'湖南重点国':'全部国家'} · 筛选前统计</small></div>
     <form class="radar-toolbar" id="filters" role="search"><div class="filters">
       <input name="q" type="search" maxlength="200" value="${keyword}" aria-label="搜索商机数据库" placeholder="项目、采购方、国家、行业，空格组合…"/><button type="submit" class="btn primary">搜索</button><a class="btn ghost" href="#/${route}">重置</a>
       <select name="days" aria-label="公告时间范围">${options(WINDOWS,days)}</select>
@@ -148,9 +135,10 @@ export async function render(root, params) {
       ${!matching?html`<label class="inline-check"><input type="checkbox" name="mine" value="1" ${params.mine==='1'?raw('checked'):''}/>与我相关</label>`:''}
     </div></form>
     <div class="radar-database"><section class="radar-results">
-      <div class="radar-results-head"><h2>${keyword?'检索结果':'商机列表'}<span class="radar-result-count">${items.length} 条</span></h2>
+      <div class="radar-results-head"><h2 aria-live="polite">${keyword?'检索结果':'商机列表'}<span class="radar-result-count">${items.length} 条</span></h2>
+      <span class="radar-counts">高匹配 ${items.filter(e=>e.match.level==='high').length} · 30 天内截止 ${items.filter(e=>e.detail?.days_left!=null && e.detail.days_left>=0 && e.detail.days_left<=30).length}</span>
       ${!deadlines?html`<div class="guard-radar-viewbar" role="group" aria-label="结果视图"><button class="btn sm" type="button" data-layout="table" aria-pressed="${tableMode}">表格</button><button class="btn sm" type="button" data-layout="cards" aria-pressed="${!tableMode}">卡片</button></div>`:''}</div>
-      ${visible.length?deadlines?deadlineGroups(visible):tableMode?opportunityTable(visible):html`<div class="list">${visible.map(card)}</div>`:html`<div class="card flat">${empty('没有符合条件的商机','可以扩大时间范围、调整国家或重置检索条件。')}</div>`}
+      ${visible.length?deadlines?deadlineGroups(visible):tableMode?opportunityTable(visible):html`<div class="list">${visible.map(card)}</div>`:html`<div class="card flat">${empty('没有符合条件的商机',matching?'匹配依赖项目国家或行业。请检查台账，或浏览全部商机。':'可扩大时间范围，或移除国家和行业限制。',matching?{href:'#/projects',label:'查看项目台账'}:{href:'#/'+route,label:'清除全部筛选'})}</div>`}
       ${pageLinks(route,params,page,pageSize,items.length)}<p class="radar-scope-note">${d.rule} · 未披露的信息保留为空，不作推断。</p>
     </section><aside class="radar-inspector" aria-label="商机详情与来源"><div class="radar-inspector-header">商机详情<span>DETAIL / EVIDENCE</span></div><div class="radar-inspector-body" id="radarInspector" aria-live="polite">
       <div class="radar-inspector-empty"><div class="inspector-symbol" aria-hidden="true">⌕</div><h3>先看线索，再看依据</h3><p>选择一条商机，在这里核对采购方、截止日期和原始公告。资料缺失会直接标明。</p></div>

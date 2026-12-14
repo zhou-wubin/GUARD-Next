@@ -91,11 +91,11 @@ export function render(root, params) {
     </header>
     <div class="ask-log" id="askLog" role="log" aria-label="对话记录" aria-live="polite" tabindex="0" ${conversation.length ? '' : 'hidden'}>${transcript()}</div>
     <div class="ask-compose">
-    <p class="ask-welcome" id="askWelcome" ${conversation.length ? 'hidden' : ''}>想了解哪个国家的法规、税务或项目动态？</p>
+    <p class="ask-welcome" id="askWelcome" ${conversation.length ? 'hidden' : ''}>从一个业务问题开始</p>
     <form class="ask-input" id="askChatForm">
       <textarea name="question" aria-label="输入问题" placeholder="输入问题，或继续追问…" rows="2" minlength="2" maxlength="500" required>${params.q || ''}</textarea>
       <div class="ask-input-actions">
-        <details class="ask-options"><summary>回答设置</summary><div class="ask-options-panel">
+        <details class="ask-options"><summary>资料与模型设置</summary><div class="ask-options-panel">
           <label class="inline-check"><input name="use_model" type="checkbox" /> 用 DeepSeek 整理</label>
           <label class="inline-check"><input name="use_web" type="checkbox" /> 补搜官方网站</label>
           <p class="small muted">模型整理会发送这条问题和公开资料摘录。官网搜索只发送匹配到的公开主题词。</p>
@@ -103,6 +103,7 @@ export function render(root, params) {
         <button class="btn primary" type="submit">发送 <span aria-hidden="true">↑</span></button>
       </div>
     </form>
+    <p class="small muted ask-mode" role="status">当前仅检索 GUARD 已有资料</p>
     <div class="ask-examples" id="askExamples" aria-label="示例问题" ${conversation.length ? 'hidden' : ''}>${examples.map((example) => html`
       <button class="btn" type="button" data-example="${example}">${example} <span aria-hidden="true">↗</span></button>`)}</div>
     </div>
@@ -111,6 +112,12 @@ export function render(root, params) {
   const log = root.querySelector('#askLog');
   const input = form.elements.question;
   const submit = form.querySelector('[type=submit]');
+  form.addEventListener('change', () => {
+    const modes = ['GUARD 已有资料'];
+    if (form.elements.use_web.checked) modes.push('官网补搜');
+    if (form.elements.use_model.checked) modes.push('DeepSeek 整理');
+    root.querySelector('.ask-mode').textContent = modes.join(' · ');
+  });
   const reset = root.querySelector('#newAsk');
   const prompts = root.querySelector('#askExamples');
   const welcome = root.querySelector('#askWelcome');

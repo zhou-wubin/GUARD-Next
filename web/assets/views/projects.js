@@ -122,9 +122,10 @@ export async function render(root, params) {
     ${pageLinks('projects', params, page, size, projects.length)}`);
   if(board&&visible.length){const container=root.querySelector('.cards'),cards=[...container.children];container.className='guard-team-board';
     for(const [status,label]of Object.entries(STATUS)){const col=document.createElement('section');col.className='guard-project-column';const matched=visible.map((p,i)=>p.status===status?cards[i]:null).filter(Boolean);const title=document.createElement('h2');title.textContent=label+' · '+matched.length;col.append(title,...matched);if(!matched.length){const empty=document.createElement('p');empty.className='muted small';empty.textContent='暂无项目';col.append(empty);}container.append(col);}}
-  root.querySelectorAll('[data-layout]').forEach(button=>button.addEventListener('click',()=>{const next={...params,layout:button.dataset.layout};delete next.page;navigate('projects',next);}));
+  root.querySelectorAll('[data-layout]').forEach(button=>button.addEventListener('click',()=>{const next={...params,layout:button.dataset.layout};delete next.page;delete next.create;delete next.from_event;delete next.id;navigate('projects',next);}));
   root.querySelector('#newBtn')?.addEventListener('click', () => openForm(null));
   root.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => openForm(projects.find((p) => String(p.id) === b.dataset.edit))));
+  if (params.create === '1' && !params.id && !params.from_event && can('analyst')) openForm(null);
   if (params.id && can('analyst')) {
     const p = projects.find((x) => String(x.id) === params.id);
     if (p) openForm(p);

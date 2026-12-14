@@ -34,5 +34,13 @@ export async function render(root, params) {
       <p class="muted small">${industry(p.industry)} · ${p.dependencies.length} 项依赖 · ${p.relation_counts.pending || 0} 条待核实线索</p>
       <div class="actions"><a class="btn sm" href="#/project-home?id=${p.id}">查看项目</a>
         ${can('analyst') ? html`<a class="btn sm ghost" href="#/assess?project_id=${p.id}">发起研判</a>` : ''}</div>
-    </article>`)}</div>` : html`<div class="card">${empty('暂无项目', '登记项目及运输、服务商等依赖后即可研判。', { href: '#/projects', label: '项目台账' })}</div>`}`);
+    </article>`)}</div>` : html`<section class="card first-project">
+      <h2>从第一个项目开始</h2>
+      <p>登记项目的国家和行业后，Radar 会标出与项目匹配的商机。补充作业地点和供应商后，还能跟踪相关风险。</p>
+      <div class="actions">
+        ${can('analyst') ? html`<a class="btn primary" href="#/projects?create=1">登记项目</a>` : html`<span class="muted">请联系分析员登记项目。</span>`}
+        <a class="btn" href="#/radar">浏览商机</a>
+      </div>
+      ${can('analyst') ? html`<p class="small muted">从商机开始时，打开「核验详情」，选择「转为拟投项目」即可预填资料。</p>` : ''}
+    </section>`}`);
 }

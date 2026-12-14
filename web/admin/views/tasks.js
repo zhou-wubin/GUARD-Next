@@ -29,10 +29,32 @@ function watch(root, wasRunning) {
 export async function render(root) {
   const data = await api('/admin/pipeline/runs?limit=20');
   const job = data.job;
+  const issues = new Map();
+  for (const run of data.items) {
+    for (const error of run.errors) {
+      const source = error.source || '未标明信源';
+      const message = String(error.error || '');
+      const reason = /\b404\b/.test(message) ? '地址未找到（404），请核对订阅地址'
+        : /\b429\b/.test(message) ? '请求受限（429），请检查抓取频率'
+        : /timeout|timed out|超时/i.test(message) ? '连接超时，检查下次定时采集结果'
+        : '请查看对应采集记录';
+      const key = JSON.stringify([source, reason]);
+      const item = issues.get(key) || {source, reason, count:0, last:run.started_at};
+      item.count++;
+      issues.set(key, item);
+    }
+  }
   mount(root, html`
     <div class="page-head"><div><h1>采集与任务</h1><p>手动采集、查看每次采集的结果和错误、按当前规则重新打标。同一时间只运行一个任务。</p></div>
       <div class="right"><button class="btn primary" type="button" id="runBtn" ${job.running ? 'disabled' : ''}>立即采集</button></div></div>
 
+    ${issues.size ? html`<section class="card run-issues">
+      <div class="section-head"><h2>最近 ${data.items.length} 次采集中的异常</h2><a href="#/sources">管理信源 →</a></div>
+      <p class="small muted">按信源和原因汇总，历史错误可能已经恢复。</p>
+      ${[...issues.values()].sort((a,b)=>b.count-a.count).map(item=>html`<div class="run-issue">
+        <strong>${item.source}</strong><span>${item.reason}</span><small>${item.count} 次 · 最近 ${fmtDate(item.last,true)}</small>
+      </div>`)}
+    </section>` : ''}
     <section class="card"><div class="section-head"><h2>当前任务</h2></div>${jobLine(job)}</section>
 
     <section class="card">

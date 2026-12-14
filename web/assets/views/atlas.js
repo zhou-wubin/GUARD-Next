@@ -296,8 +296,7 @@ async function renderCountry(root, iso, days) {
     columnChart(root.querySelector('#trendChart'), d.series, SERIES,
       { tick: (b) => b.label, tipTitle: (b) => b.range, integer: true });
   };
-  draw();
-  redrawOnResize(draw);
+  return draw;
 }
 
 async function renderSpecialty(root, days, params, route) {
@@ -354,12 +353,24 @@ export async function render(root, params) {
   const days = WINDOWS.some(([d]) => String(d) === params.days) ? Number(params.days) : 30;
   if (route !== 'atlas') await renderSpecialty(root, days, params, route);
   else if (params.c) {
-    await renderCountry(root, params.c.toUpperCase(), days);
+    const draw = await renderCountry(root, params.c.toUpperCase(), days);
     const content=document.createElement('div');
     while(root.firstChild)content.append(root.firstChild);
     mount(root,html`<div class="guard-atlas-terminal"><nav class="card guard-atlas-directory" aria-label="国家研究目录"><h2>国家研究目录</h2>
-      ${Object.entries(state.meta.countries).sort((a,b)=>a[1].localeCompare(b[1],'zh')).map(([iso,name])=>html`<a href="#/atlas?c=${iso}&days=${days}" aria-current="${iso===params.c.toUpperCase()?'page':'false'}">${name}</a>`)}</nav><section data-atlas-content></section></div>`);
+      <input type="search" aria-label="搜索国家名称或代码" placeholder="国家或代码" data-country-search />
+      <p hidden data-no-country role="status">没有匹配的国家</p>
+      ${Object.entries(state.meta.countries).sort((a,b)=>a[1].localeCompare(b[1],'zh')).map(([iso,name])=>html`<a data-iso="${iso}" href="#/atlas?c=${iso}&days=${days}" aria-current="${iso===params.c.toUpperCase()?'page':'false'}">${name}</a>`)}</nav><section data-atlas-content></section></div>`);
     root.querySelector('[data-atlas-content]').append(content);
+    const directory = root.querySelector('.guard-atlas-directory');
+    const links = [...directory.querySelectorAll('[data-iso]')];
+    directory.querySelector('[data-country-search]').addEventListener('input', event => {
+      const key = event.target.value.trim().toUpperCase();
+      for (const link of links) link.hidden = !(link.textContent + link.dataset.iso).toUpperCase().includes(key);
+      directory.querySelector('[data-no-country]').hidden = links.some(link => !link.hidden);
+    });
+    // Measure the trend only after the country directory takes its grid column.
+    draw();
+    redrawOnResize(draw);
   }
   else await renderOverview(root, days, params);
   root.querySelectorAll('[data-days]').forEach((b) => b.addEventListener('click',
