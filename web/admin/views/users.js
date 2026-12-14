@@ -1,6 +1,7 @@
 import { api, closeDrawer, fmtDate, html, mount, openDrawer, options, raw, state, toast } from '../admin.js';
 
 const ROLE_HELP = {
+  client: '客户账号：仅会员产品；需另行开通有效期限，不可访问内部项目',
   admin: '管理员：全部功能，包括账号管理',
   operator: '运营：管理台（信源、采集、模型、推送）+ 前台全部功能 + 修正事件标签',
   analyst: '分析师：前台查看、核验关系、维护项目和关注',
@@ -35,7 +36,7 @@ export async function render(root) {
     <div class="page-head"><div><h1>用户与权限</h1><p>账号与角色。停用账号或重置密码后，该账号已有的登录会立即失效。</p></div>
       <div class="right"><button class="btn primary" type="button" id="newBtn">＋ 新建账号</button></div></div>
     <section class="card flat">
-      <div class="section-head"><h2>注册申请</h2><span class="muted">通过后可只读访问本实例的工作台和项目资料</span></div>
+      <div class="section-head"><h2>注册申请</h2><span class="muted">通过后建立客户账号，会员权益需另行开通，不授予内部项目权限</span></div>
       ${applications.length ? html`<div class="table-wrap"><table>
         <thead><tr><th>姓名</th><th>单位</th><th>用户名</th><th>申请时间</th><th>操作</th></tr></thead>
         <tbody>${applications.map((item) => html`<tr>
@@ -71,7 +72,7 @@ export async function render(root) {
     const { application, review } = button.dataset;
     const item = applications.find((row) => String(row.id) === application);
     const approved = review === 'approve';
-    if (!confirm(approved ? `为「${item.display_name}」开通只读账号？` : `驳回「${item.display_name}」的申请？`)) return;
+    if (!confirm(approved ? `为「${item.display_name}」建立客户账号（会员需另行开通）？` : `驳回「${item.display_name}」的申请？`)) return;
     const actions = button.closest('tr').querySelectorAll('button');
     actions.forEach((action) => { action.disabled = true; });
     try {

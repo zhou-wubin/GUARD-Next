@@ -33,7 +33,7 @@ OPERATOR = Depends(require("operator"))
 def source_out(s: Source) -> dict:
     return {c: getattr(s, c) for c in (
         "id", "name", "kind", "url", "query", "language", "credibility", "country_hint", "list_selector",
-        "link_pattern", "fetch_full_text", "enabled", "interval_min", "last_status", "last_error", "last_count",
+        "link_pattern", "fetch_full_text", "enabled", "public_listing", "interval_min", "last_status", "last_error", "last_count",
     )} | {"last_fetched_at": s.last_fetched_at.isoformat() if s.last_fetched_at else None}
 
 

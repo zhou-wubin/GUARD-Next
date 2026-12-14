@@ -8,7 +8,7 @@ async function usageTable(el) {
       <tbody>${rows.map((r) => html`<tr><td class="mono small">${fmtDate(r.day)}</td><td>${r.model}</td><td class="num">${r.calls}</td>
         <td class="num">${r.failures}</td><td class="num">${r.tokens.input}</td><td class="num">${r.tokens.cache_read}</td>
         <td class="num">${r.tokens.output}</td><td class="num">${r.cost_usd == null ? '—' : `$${r.cost_usd}`}</td></tr>`)}</tbody></table></div></div>
-      <p class="small muted" style="margin-top:6px">费用按官网高峰价估算，DeepSeek 非高峰时段实际约为一半。</p>`
+      <p class="small muted" style="margin-top:6px">未登记价格的模型显示「—」，不代表免费；实际费用以服务商账单为准。</p>`
     : html`<div class="card flat"><p class="muted">近 14 天没有大模型调用。</p></div>`);
 }
 
@@ -16,7 +16,7 @@ export async function render(root) {
   mount(root, html`
     <div class="page-head"><div><h1>大模型配置</h1><p>开关、供应商、模型和 API Key。保存后下一篇文章就按新配置打标，不用重启服务。</p></div>
       <div class="right"><button class="btn" type="button" id="testBtn">测试连接</button></div></div>
-    <div class="info-note">API Key 只显示末四位；留空表示不修改。开启后只对规则识别出非洲国家的文章调用，失败或超过每日上限时自动回退到规则打标。</div>
+    <div class="info-note">API Key 只显示末四位；留空表示不修改。开启后会将符合条件的新闻标题和正文或摘要发送至所选模型服务商，用于生成标签和中文摘要，并可能产生 API 费用。失败或超过每日调用上限时自动回退到规则打标。</div>
     <div id="testResult"></div>
     <div id="form"></div>
     <section><div class="section-head"><h2>近 14 天用量</h2></div><div id="usage"></div></section>`);

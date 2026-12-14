@@ -2,7 +2,7 @@
 import { api, fmtDate, html, mount, raw, toast } from '../admin.js';
 
 export const CHOICE_LABELS = {
-  deepseek: 'DeepSeek', claude: 'Claude',
+  qwen: '阿里云百炼 · 千问', deepseek: 'DeepSeek', claude: 'Claude',
   wecom: '企业微信', dingtalk: '钉钉', feishu: '飞书', json: '通用 JSON',
   strong: '强提醒', watch: '关注', opportunity: '机会匹配', weak: '弱提醒',
 };

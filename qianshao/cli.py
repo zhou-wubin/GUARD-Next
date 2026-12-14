@@ -69,7 +69,7 @@ def main() -> None:
     cmp_ = sub.add_parser("label-compare", help="抽样对比规则打标与大模型打标（只读，会产生 API 费用）")
     cmp_.add_argument("--limit", type=int, default=20)
     cmp_.add_argument("--dry-run", action="store_true", help="只抽样、只跑规则，不调用大模型")
-    cmp_.add_argument("--provider", choices=["claude", "deepseek"], help="默认取 QS_LLM_PROVIDER")
+    cmp_.add_argument("--provider", choices=["claude", "deepseek", "qwen"], help="默认取 QS_LLM_PROVIDER")
     rel = sub.add_parser("relabel", help="用当前规则 / 大模型重标已入库文章并重建事件（人工核验过的不动）")
     rel.add_argument("--dry-run", action="store_true", help="只统计要处理多少篇、预计费用，不改库")
     rel.add_argument("--no-llm", action="store_true", help="不调用大模型（已有大模型标签照旧保留），零成本重建事件与关系")
@@ -167,6 +167,9 @@ def main() -> None:
         while True:
             try:
                 _run_once(None, trigger="schedule", source_kind=args.kind)
+                if not args.kind:
+                    from .services.editorial import refresh_sources
+                    refresh_sources()
             except Exception:
                 if args.once:
                     raise

@@ -90,6 +90,7 @@ class SourceIn(BaseModel):
     link_pattern: str = ""
     fetch_full_text: bool = True
     enabled: bool = True
+    public_listing: bool = False
     interval_min: int = Field(default=60, ge=5)
 
     @model_validator(mode="after")

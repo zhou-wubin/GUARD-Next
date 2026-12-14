@@ -441,7 +441,8 @@ def atlas_country(iso: str, days: int = 30, session: Session = DB):
 @router.get("/radar")
 def radar(days: int = 90, country: str | None = None, industry: str | None = None,
           type: str | None = None, stage: str | None = None, mine: bool = False, scope: str = "all",
-          view: Literal["all", "procurement", "deadlines"] = "all", q: str = "",
+          view: Literal["all", "procurement", "deadlines"] = "all",
+          q: str | None = Query(None, max_length=200),
           session: Session = DB):
     data = insights.opportunity_radar(session, days, country=country, industry=industry, otype=type, mine=mine,
                                       stage=stage, scope=scope, view=view, q=q)

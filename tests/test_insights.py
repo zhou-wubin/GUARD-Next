@@ -131,3 +131,10 @@ def test_radar_keyword_search(world, client):
     assert data["by_country"] == [["ZMB", 1]]
     assert client.get("/api/radar", params={"q": "zccm", "country": "KEN"}).json()["items"] == []
     assert len(client.get("/api/radar", params={"q": "   "}).json()["items"]) == 4
+
+
+def test_radar_combined_fields_and_limits(world, client):
+    for query in ("ZMB 矿业 ZCCM", "mining 赞比亚 zccm"):
+        result = client.get("/api/radar", params={"q": query}).json()
+        assert [row["title"] for row in result["items"]] == ["赞比亚矿权招标"]
+    assert client.get("/api/radar", params={"q": "a" * 201}).status_code == 422
