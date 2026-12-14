@@ -111,3 +111,13 @@ body.next,body.admin{font-size:13px;letter-spacing:.02em}
 .next .main:has(.radar-database) #mobileSections{display:none}
 .next .page[data-route^=radar] .radar-heading h1{letter-spacing:0}
 .guard-atlas-directory [data-no-country]{font-size:12px;color:var(--muted)}
+
+/* A modal owns the whole interaction layer, including on small screens. */
+body:has([role="dialog"][aria-modal="true"]:not([hidden])) .guard-theme-toggle{display:none}
+.drawer-foot{flex-wrap:wrap}
+.drawer-foot .btn{white-space:normal;text-align:center}
+@media(max-width:520px){
+  .drawer-foot{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:12px 14px calc(12px + env(safe-area-inset-bottom))}
+  .drawer-foot .btn{min-height:40px;font-size:12px;line-height:1.35}
+  .drawer-foot .btn:only-child,.drawer-foot .btn:last-child:nth-child(odd){grid-column:1/-1}
+}
