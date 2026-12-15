@@ -20,7 +20,7 @@ export async function render(root,params={}){
         <td>${x.service_name}<div class="small">${x.status_name}</div></td><td>${x.next_action}</td>
         <td>${data.owners.find(o=>o.id===x.owner_id)?.name||'待分配'}</td><td>${fmtDate(x.updated_at,true)}</td>
         <td><button class="btn sm" data-open="${x.id}">${x.status==='closed'?'查看':'处理'}</button></td></tr>`)}</tbody></table>`
-        :html`<p class="muted">当前没有${states[status]||''}需求。客户从工作台提交后会显示在这里。</p>`}
+        :html`<p class="muted">当前没有${states[status]||''}需求。客户从客户中心提交后会显示在这里。</p>`}
     </div>
     <div class="actions">
       ${offset?html`<button class="btn" id="service-prev">上一页</button>`:''}

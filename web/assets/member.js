@@ -52,21 +52,28 @@ function changeView(next){
   if(groups[next]&&groups[next][0][0]!==next){changeView(groups[next][0][0]);return;}
   const [name,id]=next.split('/');const allowed=['overview','market','preferences','research','account','projects','checks','services','notices','deadlines','follows','searches','updates'];
   if(!allowed.includes(name)){changeView('overview');return;}
+  if(!location.hash && next==='overview')history.replaceState(null,'','#overview');
   if(location.hash!=='#'+next){location.hash=next;return;}
   if ($('notice-dialog').open) $('notice-dialog').close();
   if(name!=='services')document.getElementById('service-dialog')?.close();
   if (name!=='services') {
     const url=new URL(location.href);
-    for(const key of ['service','project_id','park_id','request_id','notice_id'])url.searchParams.delete(key);
+    for(const key of ['service','project_id','park_id','request_id','notice_id','topic','entry'])url.searchParams.delete(key);
     if(url.href!==location.href)history.replaceState({},'',url);
   }
   ++serial;view=name;offset=0;const group=groupFor(name);
   updateCursor=null;updateNext=null;updateHistory=[];
   for(const b of document.querySelectorAll('[data-group]')){b.classList.toggle('active',b.dataset.group===group);b.setAttribute('aria-current',b.dataset.group===group?'page':'false');}
+  const current = document.querySelector('.customer-tabs .active');
+  const title = titles[name] || current?.textContent || '我的首页';
+  $('customer-title').textContent = title;
+  document.title = title + ' · GUARD 客户中心';
+  if(current)current.parentElement.scrollLeft = Math.max(0,current.offsetLeft-current.parentElement.offsetLeft-12);
+  window.scrollTo({top:0,behavior:'instant'});
   const nav=$('workspace-subnav');nav.hidden=!groups[group]||groups[group].length<2;nav.replaceChildren();for(const [key,label]of groups[group]||[]){const b=button(label,()=>changeView(key));b.setAttribute('aria-current',key===name?'page':'false');nav.append(b);}
   for(const key of ['member-content','member-lock','service-desk','project-desk','workspace-home','monitoring-note'])$(key).hidden=true;
   if(!entitlement){
-    showLock(name==='notices'?'登录后继续查看采购公告':name==='services'?'登录后继续办理服务':'登录，进入你的工作台',true);return;
+    showLock(name==='notices'?'登录后继续查看采购公告':name==='services'?'登录后继续办理服务':'登录客户中心',true);return;
   }
   if(['overview','market','preferences','research','account'].includes(view)){$('workspace-home').hidden=false;renderWorkspace($('workspace-home'),entitlement,{view,open:changeView});return;}
   if(['projects','checks'].includes(view)){$('monitoring-note').hidden=false;$('project-desk').hidden=false;renderProjectDesk($('project-desk'),entitlement,{view,id:view==='projects'&&/^\d+$/.test(id||'')?id:null,open:changeView});return;}
@@ -141,14 +148,25 @@ async function openNotice(id,savedItem=null){
 }
 $('member-signout').addEventListener('click',async()=>{try{await api('/api/auth/logout',{method:'POST'});location.href='/about';}catch(err){$('member-account').textContent=err.message;}});
 $('notice-close').addEventListener('click',()=>$('notice-dialog').close());$('search-close').addEventListener('click',()=>$('search-dialog').close());
-for(const b of document.querySelectorAll('[data-group]'))b.addEventListener('click',()=>changeView(b.dataset.group));
+
 $('member-filters').addEventListener('submit',e=>{e.preventDefault();resetPage();});for(const input of [filters.country,filters.category,filters.status,filters.due_days])input.addEventListener('change',resetPage);
 $('member-reset').addEventListener('click',()=>{$('member-filters').reset();resetPage();});$('member-refresh').addEventListener('click',()=>{if(view==='updates'){updateCursor=null;updateHistory=[];}load();});$('member-prev').addEventListener('click',()=>{if(view==='updates')updateCursor=updateHistory.pop()??null;else offset=Math.max(0,offset-20);load();});$('member-next').addEventListener('click',()=>{if(view==='updates'){if(!updateNext)return;updateHistory.push(updateCursor);updateCursor=updateNext;}else offset+=20;load();});
 $('member-save-search').addEventListener('click',()=>{$('search-save-error').textContent='';$('search-dialog').showModal();});
 $('search-save-form').addEventListener('submit',async e=>{e.preventDefault();e.submitter.disabled=true;try{await api('/api/member/searches',{method:'POST',body:JSON.stringify({name:$('search-name').value.trim(),filters:currentFilters()})});$('search-dialog').close();$('member-message').textContent='检索条件已保存，可在“保存的条件”中使用。';}catch(err){$('search-save-error').textContent=err.message;}finally{e.submitter.disabled=false;}});
 $('member-export').addEventListener('click',()=>{if(!rows.length)return;const quote=value=>'"'+String(value??'').replace(/^[=+\-@\t\r]/,"'$&").replaceAll('"','""')+'"';const fields=['title','country_name','category_name','stage_name','issuer','reference','deadline','url'];const csv=[['标题','国家','类别','阶段','机构','编号','截止日期','官方原文'].map(quote).join(','),...rows.map(item=>fields.map(key=>quote(item[key])).join(','))].join('\r\n');download('guard-procurement-page.csv','\ufeff'+csv,'text/csv;charset=utf-8');});
 try{
-  const access=await api('/api/member/access');entitlement=access;$('member-signout').hidden=false;$('member-account').textContent=access.display_name;$('member-entitlement').textContent=access.staff?'内部团队访问':Object.values(access.products).some(p=>p.active)?'按已开通产品范围访问':'普通账号 · 按需开通产品';$('internal-workspace').hidden=!access.staff;$('editor-console').hidden=!['admin','operator'].includes(access.role);
+  const access=await api('/api/member/access');
+  entitlement=access;
+  $('member-signout').hidden=false;
+  $('member-account').textContent=access.display_name || '账号';
+  $('internal-workspace').hidden=!access.staff;
+  if(access.staff){
+    $('member-entitlement').hidden=false;
+    $('member-entitlement').textContent='团队账号正在查看客户界面。这里仅显示本账号的个人记录。';
+  }
   $('monitoring-note').querySelector('a').hidden=access.staff;
   changeView(location.hash.slice(1)||'overview');
-}catch(err){$('member-account').textContent='访客预览';$('member-entitlement').textContent='登录后按权益访问';if(err.status===401)changeView(location.hash.slice(1)||'overview');else showLock('暂时无法读取账号状态',true);}
+}catch(err){
+  if(err.status===401)location.replace('/login?next='+encodeURIComponent(location.pathname+location.search+location.hash));
+  else showLock('暂时无法读取账号状态',true);
+}

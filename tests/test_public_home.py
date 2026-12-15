@@ -34,7 +34,10 @@ def test_anonymous_home_is_public_and_private_apis_stay_protected(session):
     session.commit()
     guest.headers["X-QS"] = "1"
     assert guest.post("/api/auth/login", json={"username": "public-test", "password": "temporary-test-password"}).is_success
-    assert "/assets/app.js" in guest.get("/").text
+    assert "/assets/public.js" in guest.get("/").text
+    assert "/assets/app.js" in guest.get("/team").text
+    assert guest.get("/login").headers["location"] == "/team"
+    assert guest.get("/admin/").status_code == 302
     assert "/assets/public.js" in guest.get("/about").text
 
 

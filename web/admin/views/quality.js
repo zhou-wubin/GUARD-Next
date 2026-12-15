@@ -11,7 +11,7 @@ const FIELD_ZH = {
 };
 const REVIEW_ZH = { unreviewed: '未核验', confirmed: '已确认', rejected: '已否定' };
 const SUG_STATUS = { pending: '待审核', accepted: '已采纳', rejected: '已驳回', all: '全部' };
-const eventLink = (id, title) => html`<a href="${safeUrl(`${location.origin}/#/events?id=${id}`)}" target="_blank" rel="noopener">${title}</a>`;
+const eventLink = (id, title) => html`<a href="${safeUrl(`${location.origin}/team#/events?id=${id}`)}" target="_blank" rel="noopener">${title}</a>`;
 
 function fmtValue(field, v) {
   if (v === null || v === undefined || v === '') return '—';
@@ -165,7 +165,7 @@ async function recentTab(el) {
       <thead><tr><th>时间</th><th>操作人</th><th>操作</th><th>内容</th></tr></thead>
       <tbody>${rows.map((r) => html`<tr><td class="mono small">${fmtDate(r.at, true)}</td><td>${r.username}</td>
         <td>${r.action_zh}</td><td class="small">${r.summary}</td></tr>`)}</tbody></table></div></div>`
-    : html`<div class="card flat">${empty('还没有人工改判记录', '前台核验关系、管理台修正标签或审核纠错之后会出现在这里。')}</div>`}`);
+    : html`<div class="card flat">${empty('还没有人工改判记录', '核验项目关系、修正标签或审核纠错之后会出现在这里。')}</div>`}`);
 }
 
 export async function render(root, params) {

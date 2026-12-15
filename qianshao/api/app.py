@@ -26,7 +26,7 @@ from .routes import router
 from .pages import page as html_page
 from .parks import router as parks_router
 
-FRONT_PAGES = {"/", "/index.html"}
+FRONT_PAGES = {"/", "/index.html", "/team"}
 ADMIN_PAGES = {"/admin", "/admin/", "/admin/index.html"}
 STAFF_ONLY = {"/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect"}
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
@@ -73,7 +73,7 @@ def create_app() -> FastAPI:
         if path.startswith("/api/") and not path.startswith(("/api/auth/", "/api/member/", "/api/public/")):
             who = _user_from_cookie(request)
             if who and who[1] == "client":
-                return JSONResponse({"detail": "客户账号请使用会员工作台"}, status_code=403)
+                return JSONResponse({"detail": "请前往客户中心"}, status_code=403)
         response = await call_next(request)
         # 前端不经构建、文件名不带版本号；不加这个头，浏览器会按启发式缓存继续用旧的 JS / CSS
         if path.startswith("/api/"):
@@ -89,12 +89,20 @@ def create_app() -> FastAPI:
     @app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
     @app.api_route("/index.html", methods=["GET", "HEAD"], include_in_schema=False)
     def home_page(request: Request):
-        # 保留登录后的工作台与已有 /#/ 深链接；访客直接看到公开资讯首页。
+        return html_page("about.html", headers={"Vary": "Cookie", "Cache-Control": "private, no-cache"})
+
+    @app.api_route("/team", methods=["GET", "HEAD"], include_in_schema=False)
+    @app.api_route("/admin", methods=["GET", "HEAD"], include_in_schema=False)
+    @app.api_route("/admin/", methods=["GET", "HEAD"], include_in_schema=False)
+    @app.api_route("/admin/index.html", methods=["GET", "HEAD"], include_in_schema=False)
+    def team_page(request: Request):
+        # /admin remains an operator-only alias. Both URLs boot the same router.
         who = _user_from_cookie(request)
-        if who and who[1] == "client":
+        if not who:
+            return RedirectResponse("/login?next=/team", status_code=302)
+        if who[1] == "client":
             return RedirectResponse("/member", status_code=302)
-        page = "index.html" if who else "about.html"
-        return (FileResponse(settings.web_dir / page, headers={"Vary": "Cookie", "Cache-Control": "private, no-cache"}) if page=="index.html" else html_page(page,headers={"Vary":"Cookie","Cache-Control":"private, no-cache"}))
+        return FileResponse(settings.web_dir / "index.html", headers={"Vary": "Cookie", "Cache-Control": "private, no-store"})
 
     @app.get("/login", include_in_schema=False)
     def login_page(request: Request, next: str = "/"):
@@ -103,10 +111,10 @@ def create_app() -> FastAPI:
             if who[1] == "client":
                 target = next if next.startswith(("/member?", "/member#")) and "\\" not in next else "/member"
                 return RedirectResponse(target, status_code=302)
-            target = "/"
+            target = "/team"
             if next.startswith("/") and not next.startswith("//") and "\\" not in next:
                 if urlsplit(next).path in FRONT_PAGES | ADMIN_PAGES | STAFF_ONLY | {"/member"}:
-                    target = next
+                    target = "/team" if next in ("/", "/index.html") else next
             return RedirectResponse(target, status_code=302)
         return html_page("login.html")
 
@@ -131,6 +139,8 @@ def create_app() -> FastAPI:
     def services_page():
         return html_page("services.html")
 
+    @app.get("/investment", include_in_schema=False)
+    @app.get("/risk", include_in_schema=False)
     @app.get("/guides", include_in_schema=False)
     @app.get("/research", include_in_schema=False)
     @app.get("/procedures", include_in_schema=False)

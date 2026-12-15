@@ -1,28 +1,22 @@
-// 共用栏目状态；静态导航在禁用脚本时仍可使用。
-for(const a of document.querySelectorAll('.product-header nav a'))if((new URL(a.href).pathname===location.pathname||(new URL(a.href).pathname==='/parks'&&location.pathname.startsWith('/parks/')))||(location.pathname==='/'&&new URL(a.href).pathname==='/about'))a.setAttribute('aria-current','page');
+const parent = {parks:'investment',research:'guides',procedures:'guides',events:'training'};
+const section = location.pathname.split('/')[1];
+for (const a of document.querySelectorAll('.product-header nav a')) {
+  if(new URL(a.href).pathname === '/'+(Object.hasOwn(parent,section)?parent[section]:section)) a.setAttribute('aria-current','page');
+}
 
-// Public pages stay cacheable. Resolve the current account only in the browser.
 async function connectAccount() {
-  const header=document.querySelector('.product-header > a[href="/member"]');
-  if (!header) return;
-  const footer=document.querySelector('.footer-links a[href^="/login"]');
-  const response=await fetch('/api/auth/me',{cache:'no-store'});
-  if (!response.ok) {
-    if(response.status===401){
-      const next=location.pathname==='/member'?location.pathname+location.search+location.hash:'/member';
-      header.href='/login?next='+encodeURIComponent(next);
-      header.textContent='登录工作台';
-      if(footer)footer.href=header.href;
-    }
+  const links = document.querySelectorAll('[data-account-link]');
+  if (!links.length) return;
+  if (location.pathname === '/login') {
+    for (const a of links) { a.href='/'; a.textContent='返回首页'; }
     return;
   }
-  const {role}=await response.json();
-  const staff=role!=='client';
-  header.href=staff?'/#/workspace':'/member#overview';
-  header.textContent=staff?'团队工作台 ↗':'我的工作台 ↗';
-  if(footer){
-    footer.textContent=staff?'个人工作台':'账号与权益';
-    footer.href=staff?'/member':'/member#account';
+  const response = await fetch('/api/auth/me',{cache:'no-store'});
+  if (!response.ok) return;
+  const {role} = await response.json();
+  for (const a of links) {
+    a.href = role === 'client' ? '/member' : '/team';
+    a.textContent = role === 'client' ? '客户中心 →' : '团队中心 →';
   }
 }
-connectAccount().catch(()=>{}); // Keep the original navigation when offline.
+connectAccount().catch(()=>{});

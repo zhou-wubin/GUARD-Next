@@ -77,12 +77,15 @@ def test_approved_registration_creates_account_without_initial_service(setup,ses
 
 def test_service_routes_and_shared_navigation(setup):
     _,login=setup;c=login()
-    for url in ['/services','/about','/member','/procurement','/guides','/login']:
+    for url in ['/services','/about','/procurement','/guides','/login']:
         r=c.get(url);assert r.status_code==200
         assert 'href="/services"' in r.text and '/assets/site-shell.js' in r.text
     home=c.get('/about').text
     assert '项目巡检 <small>WATCH' not in home
-    assert '让下一步更有依据' in c.get('/procurement').text
+    assert '精选公告' in c.get('/procurement').text
+    member=c.get('/member').text
+    assert 'href="#services"' in member and '/assets/member.js' in member
+    assert '/assets/site-shell.js' not in member
 
 
 def test_park_research_request_preserves_public_snapshot_and_customer_isolation(setup, session, monkeypatch):

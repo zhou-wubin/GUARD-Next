@@ -7,7 +7,7 @@ export async function renderServices(root,access){
   root.dataset.request=token;
   const current=()=>root.dataset.request===token&&!root.hidden;
   root.replaceChildren(node('h2','','我的服务'),node('p','coverage-note','这里记录需求、方案报价、客户确认与交付进度。账号可持续查看自己的服务记录。报价、付款和具体产品权益分别处理，以确认的方案和账号权益为准。'));
-  if(access.staff){root.append(['admin','operator'].includes(access.role)?link('前往客户服务运营 →','/admin/#/client-services',false,'button'):node('p','coverage-note','客户服务由运营团队处理。'));return;}
+  if(access.staff){root.append(['admin','operator'].includes(access.role)?link('前往客户服务运营 →','/team#/client-services',false,'button'):node('p','coverage-note','客户服务由运营团队处理。'));return;}
   const message=node('p','coverage-note'),list=node('div'),newBox=node('details','service-new'),summary=node('summary','','提交新需求');newBox.append(summary);
   const form=node('form','service-form'),choice=node('label','','服务类型'),select=node('select');select.name='service';for(const [key,name]of Object.entries(names))select.append(new Option(name,key));const requestedType=new URLSearchParams(location.search).get('service');select.value=Object.hasOwn(names,requestedType)?requestedType:'research';choice.append(select);
   form.append(choice,field('需求名称','input','title',160,true),field('关注国家 / 地区','input','country',100),field('所属行业','input','industry',100),field('希望解决什么问题、希望何时完成','textarea','brief',3000,true));
@@ -22,6 +22,27 @@ export async function renderServices(root,access){
   else if(parkId){try{const park=await api('/api/public/parks/'+encodeURIComponent(parkId));linkedParkId=park.id;const context=node('div','workspace-note');context.append(node('p','','本次需求关联候选园区：'),link(park.name,'/parks/'+encodeURIComponent(park.id)),node('p','coverage-note','提交后保留当时的公开资料快照；以下需求文字可以自行修改。'),action('取消园区关联',()=>{linkedParkId=null;context.remove();}));form.prepend(context);form.elements.service.value='research';form.elements.title.value=('园区选址研究：'+park.name).slice(0,160);form.elements.country.value=park.country_zh||'';form.elements.industry.value=(park.sector_tags||[]).slice(0,2).join(' / ');form.elements.brief.value=`候选园区：${park.name}（${park.country_zh} · ${park.location_text}）\n公开状态：${park.status_summary}\n企业用途与待核实条件（用地/厂房、供电容量、预算与计划交付时间）：`;newBox.open=true;}catch(err){status.textContent=err.message;}}
   else if(/^\d+$/.test(noticeId||'')){try{const item=await api('/api/member/procurement/'+noticeId);linkedNoticeId=item.id;form.elements.service.value='research';form.elements.title.value=('采购公告研判：'+item.title).slice(0,160);form.elements.country.value=item.country_name||'';form.elements.industry.value=item.category_name||'';form.elements.brief.value=`关联采购公告：${item.title}\n公告编号：${item.reference||'见原公告'} · 截止日期：${item.deadline||'待核实'}\n希望核对的资格条件、标书要求或属地执行问题：`;newBox.open=true;}catch(err){status.textContent=err.message;}}
   if(!current())return;
+  const entry=params.get('entry'),topic=params.get('topic');
+  if (!projectId && !parkId && !noticeId && entry) {
+    try {
+      const item=await api('/api/public/content/'+encodeURIComponent(entry));
+      if(!current())return;
+      if(!['investment','risk'].includes(item.kind))throw new Error();
+      form.elements.service.value=item.kind==='risk'?'monitoring':'research';
+      form.elements.title.value=(item.kind_name+' · '+item.title).slice(0,160);
+      form.elements.country.value=item.country_name;
+      form.elements.industry.value=item.industry||'';
+      form.elements.brief.value='参考资料：'+item.title+'\n'+location.origin+'/library/'+encodeURIComponent(item.slug)+'\n希望核对的问题：';
+      newBox.open=true;
+    }catch{
+      status.textContent='参考资料已不可用。';
+      form.append(link('重新填写需求','/member#services',false,'text-link'));
+      return;
+    }
+  } else if (!projectId && !parkId && !noticeId && topic && topic.length<=30) {
+    form.elements.title.value=topic+'咨询';
+    form.elements.brief.value='咨询方向：'+topic+'\n具体问题：';
+  }
   const hasContext=!!(projectId||noticeId||parkId);
   if(hasContext && !linkedProject && !linkedParkId && !linkedNoticeId){
     status.textContent=status.textContent||'关联资料不可用，未提交需求。';

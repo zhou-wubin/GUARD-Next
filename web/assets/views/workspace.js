@@ -71,10 +71,11 @@ export async function render(root) {
     <header class="work-heading">
       <div>
         <time class="work-date" datetime="${now.toISOString()}">${DATE.format(now)}</time>
-        <h1>业务工作台</h1>
+        <h1>今日工作</h1>
         <p>${lastRun?.finished_at ? '最近采集 ' + fmtDate(lastRun.finished_at, true) : lastRun ? '采集尚未结束' : '暂无采集记录'}</p>
       </div>
       <div class="work-heading-actions">
+        ${can('operator') ? html`<a class="btn" href="#/client-services">客户服务</a><a class="btn" href="#/overview">运营概览</a>` : ''}
         <a class="btn" href="#/brief">早间简报</a>
         ${staff && !stats.projects ? html`<a class="btn primary" href="#/projects?create=1">登记首个项目</a>` : staff ? html`<a class="btn primary" href="#/assess">发起研判 <span aria-hidden="true">→</span></a>` : ''}
       </div>

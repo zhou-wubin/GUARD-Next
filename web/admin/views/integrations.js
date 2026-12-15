@@ -19,7 +19,7 @@ export async function render(root, params = {}, created = null) {
       </div>
       <p class="form-error" id="keyError" role="alert" hidden></p>
       <div><button class="btn primary" type="submit">创建凭证</button></div></form>`
-      : html`<section class="card flat">${empty('暂无可接入项目', '演示项目不会开放应用调用。登记真实项目后可创建凭证。', { href: '/#/projects', label: '查看项目台账' })}</section>`}
+      : html`<section class="card flat">${empty('暂无可接入项目', '演示项目不会开放应用调用。登记真实项目后可创建凭证。', { href: '/team#/projects', label: '查看项目台账' })}</section>`}
     <section class="card flat"><h2>查询凭证</h2>
       ${keys.length ? html`<div class="table-wrap"><table>
         <thead><tr><th>用途</th><th>项目</th><th>到期时间</th><th>状态</th><th>操作</th></tr></thead>

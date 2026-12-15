@@ -12,11 +12,11 @@ function dialog(title){const old=document.getElementById('project-dialog');old?.
 function card(project,open){const c=node('article','directory-card project-tile'),tags=node('div','tag-row');tags.append(node('span','tag',project.country_name),node('span','tag',project.stage_name));c.append(tags,node('h3','',project.name),node('p','',`${project.industry_name} · ${project.location||'位置待补充'}`),node('p','',`${project.notice_count} 条关联采购 · ${project.open_checks} 项未完成巡检`),btn('进入项目 →',()=>open('projects/'+project.id),'text-link'));return c;}
 function checkCard(item,open){const c=node('article','service-card'),top=node('div','service-card-top');top.append(node('span','service-state',item.status_name),node('span','',item.due_date?'计划日期 '+item.due_date:'计划日期未设置'));c.append(top,node('h3','',item.title),node('p','service-copy',item.observation||'尚未填写观察记录'),node('p','service-copy',item.action?'下一步 / 处理结果：'+item.action:'下一步行动待填写'));if(item.dependency)c.append(node('p','',`涉及依赖：${item.dependency}`));if(item.project_name)c.append(btn('打开项目 · '+item.project_name,()=>open('projects/'+item.project_id)));return c;}
 export async function renderProjectDesk(root,access,{view='overview',id=null,open}){
-  const token=String(Number(root.dataset.request||0)+1);root.dataset.request=token;root.replaceChildren(node('p','coverage-note','正在读取项目工作台…'));
+  const token=String(Number(root.dataset.request||0)+1);root.dataset.request=token;root.replaceChildren(node('p','coverage-note','正在读取项目资料…'));
   try{
     if(id){const data=await api('/api/member/projects/'+id);if(root.dataset.request!==token)return;renderDetail(root,data,open,access);return;}
     const data=await api('/api/member/projects');if(root.dataset.request!==token)return;root.replaceChildren();
-    const title=view==='checks'?'巡检记录':view==='projects'?'项目资料':'工作台概览';
+    const title=view==='checks'?'巡检记录':view==='projects'?'项目资料':'我的首页';
     const description=view==='checks'?'围绕地点、运输、供应商和合同记录变化、核对证据与下一步行动。自录事项不等于已核实的项目影响。':view==='projects'?'从考察、投标准备到建设运营，把采购线索、关键依赖、巡检行动和研究需求放回同一个项目。':'以自己的项目为中心，查看待核对事项、采购线索与服务进度。采购是项目入口，巡检贯穿后续跟进。';
     heading(root,title,description,data.can_edit?[btn('登记项目 ＋',()=>projectForm({},p=>open('projects/'+p.id)),'button button-small')]:[]);
     if(!data.can_edit)root.append(node('p','workspace-note','你可以查看已有项目和保存的公告快照。新增或编辑项目、关联新公告需开通对应情报权益。'));

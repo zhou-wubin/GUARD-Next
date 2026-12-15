@@ -148,7 +148,7 @@ export async function render(root, params) {
         ${!deadlines ? html`<div class="guard-radar-viewbar" role="group" aria-label="结果视图"><button class="btn sm" type="button" data-layout="table" aria-pressed="${tableMode}">表格</button><button class="btn sm" type="button" data-layout="cards" aria-pressed="${!tableMode}">卡片</button><span class="small muted">每页 ${pageSize} 条</span></div>` : ''}
         ${visible.length ? deadlines ? deadlineGroups(visible) : tableMode ? opportunityTable(visible) : html`<div class="list">${visible.map(card)}</div>`
         : html`<div class="card flat">${empty(deadlines ? '暂无有明确截止日期的有效公告' : '没有符合条件的机会信号',
-          keyword ? '试试其他关键词，或重置筛选。' : deadlines || filtered ? '可以扩大公告时间范围或调整国家筛选。' : '可以调整范围，或在管理工作台补充招标和投资新闻信源。')}</div>`}
+          keyword ? '试试其他关键词，或重置筛选。' : deadlines || filtered ? '可以扩大公告时间范围或调整国家筛选。' : '可以调整范围，或在运营管理中补充招标和投资新闻信源。')}</div>`}
         ${pageLinks(route, params, page, pageSize, items.length)}
       </section>
       <aside class="radar-side">

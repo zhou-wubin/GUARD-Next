@@ -15,7 +15,7 @@ export async function render(root) {
   const counts = o.service_counts || {};
   const llm = o.llm;
   mount(root, html`
-    <div class="page-head"><div><h1>数据运营中台</h1><p>采集、打标、推送的运行状态。数字按服务器所在时区的今天统计。</p></div>
+    <div class="page-head"><div><h1>运营概览</h1><p>采集、打标、推送的运行状态。数字按服务器所在时区的今天统计。</p></div>
       <div class="right"><a class="btn primary" href="#/tasks">去采集与任务</a></div></div>
 
     <section class="card service-inbox">

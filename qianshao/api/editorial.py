@@ -8,10 +8,11 @@ from ..db import get_session, utcnow
 from ..models import EditorialEntry, User
 from ..services import audit, auth, membership
 from ..taxonomy import COUNTRY_ZH
+from ..services.legal_catalog import load_catalog
 from .deps import require
 from .public import public_link, procurement_today
 
-KINDS = {"guide": "国别指南", "research": "研究报告", "procedure": "办事参考", "training": "培训课程", "exhibition": "展览展会", "conference": "会议论坛"}
+KINDS = {"investment": "投资项目", "risk": "风险观察", "guide": "国别指南", "research": "研究报告", "procedure": "办事参考", "training": "培训课程", "exhibition": "展览展会", "conference": "会议论坛"}
 ACTIVITIES = ("exhibition", "conference")
 router = APIRouter(prefix="/api/public/content", tags=["内容目录"])
 admin_router = APIRouter(prefix="/api/admin/content", dependencies=[Depends(require("operator"))])
@@ -19,7 +20,7 @@ admin_router = APIRouter(prefix="/api/admin/content", dependencies=[Depends(requ
 
 class EntryIn(BaseModel):
     slug: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{1,159}$")
-    kind: Literal["guide", "research", "procedure", "training", "exhibition", "conference"]
+    kind: Literal["investment", "risk", "guide", "research", "procedure", "training", "exhibition", "conference"]
     title: str = Field(min_length=2, max_length=300)
     summary: str = Field("", max_length=1500)
     body: str = Field("", max_length=40000)
@@ -58,6 +59,11 @@ class EntryIn(BaseModel):
                 raise ValueError("外部资料须标注来源及原始链接")
             if self.authorship == 'original' and (not self.author.strip() or len(self.body.strip()) < 80):
                 raise ValueError("原创内容发布前须填写作者及至少 80 字正文")
+            if self.kind in ('investment', 'risk'):
+                if not (self.source_name.strip() and self.source_date and self.source_url and self.country):
+                    raise ValueError("投资项目和风险观察须标明国家、来源机构、发布日期及公开链接")
+                if self.source_date > procurement_today():
+                    raise ValueError("来源发布日期不能晚于今天")
             if self.kind in ('exhibition','conference') and not self.event_start:
                 raise ValueError("会议和展会须核实开始日期后发布")
         return self
@@ -96,9 +102,13 @@ def catalog(kind: str = Query("", max_length=24), country: str = Query("", max_l
     if timing == 'on_demand': statement = statement.where(EditorialEntry.kind == 'training', EditorialEntry.event_start.is_(None),EditorialEntry.participation == '在线课程入口')
     count = session.scalar(select(func.count()).select_from(statement.subquery()))
     rows = session.scalars(statement.order_by(EditorialEntry.event_start.asc().nulls_last(),EditorialEntry.updated_at.desc()).limit(limit).offset(offset)).all()
-    countries = session.scalars(select(EditorialEntry.country).where(EditorialEntry.status == 'published',EditorialEntry.country != '').distinct()).all()
+    # Reuse the existing country crosswalk for links into the park directory.
+    countries = COUNTRY_ZH if kind in ("guide", "investment", "risk") else session.scalars(
+        select(EditorialEntry.country).where(EditorialEntry.status == 'published', EditorialEntry.country != '').distinct()
+    ).all()
+    codes = load_catalog() if kind in ("guide", "investment", "risk") else {}
     return {"items": [entry_out(r) for r in rows], "total": count, "kinds": KINDS,
-            "countries": [{"code":c,"name":COUNTRY_ZH.get(c,c)} for c in sorted(countries)]}
+            "countries": [{"code":c,"name":COUNTRY_ZH.get(c,c),"iso2":codes.get(c,{}).get("iso2")} for c in sorted(countries)]}
 
 
 @router.get("/{slug}")

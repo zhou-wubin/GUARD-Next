@@ -14,19 +14,21 @@ export async function refreshCounts() {
   if (results) setNavigationCounts({ pending: results[0].filter((d) => !d.review || d.status === 'needs_review').length + results[1].length });
 }
 
-startApp({
-  home: 'workspace',
-  before: () => updateNavigation(parseHash().name),
-  routes: {
-    workspace: ['业务工作台', () => import('./views/workspace.js')],
+import { registerOperations, updateAdminNavigation } from '/admin/admin.js';
+
+if (location.pathname.startsWith('/admin')) {
+  history.replaceState(null, '', '/team'+(location.hash.startsWith('#/') ? location.hash : '#/overview'));
+}
+const routes = {
+    workspace: ['今日工作', () => import('./views/workspace.js')],
     brief: ['早间简报', () => import('./views/brief.js')],
     'project-home': ['项目总览', () => import('./views/project-home.js')],
     monitor: ['项目风险监控', () => import('./views/monitor.js')],
     projects: ['我的项目', () => import('./views/projects.js')],
     decisions: ['研判记录', () => import('./views/decisions.js')],
     assess: ['发起研判', () => import('./views/assessment.js')],
-    queue: ['关系核验工作台', () => import('./views/queue.js')],
-    verify: ['关系核验工作台', () => import('./views/queue.js')],
+    queue: ['关系核验', () => import('./views/queue.js')],
+    verify: ['关系核验', () => import('./views/queue.js')],
     messages: ['消息', () => import('./views/messages.js')],
     events: ['风险事件库', () => import('./views/events.js')],
     follows: ['我的关注', () => import('./views/follows.js')],
@@ -39,9 +41,26 @@ startApp({
     'radar-deadlines': ['截止日历', () => import('./views/radar.js'), 'Radar'],
     ask: ['对话', () => import('./views/research.js'), 'Ask'],
     'ask-intel': ['对话', () => import('./views/research.js'), 'Ask'],
+  };
+
+startApp({
+  home: 'workspace', routes,
+  before() {
+    const {name} = parseHash();
+    const operations = routes[name][2] === 'Console';
+    document.body.classList.toggle('admin', operations);
+    document.body.classList.toggle('next', !operations);
+    document.getElementById('subnav').hidden = !operations;
+    const menu = document.querySelector('#account details');
+    if (menu) menu.open = false;
+    if (operations) updateAdminNavigation();
+    else updateNavigation(name);
   },
-  after: refreshCounts,
+  after() {
+    if (routes[parseHash().name][2] !== 'Console') refreshCounts();
+  },
   onReady() {
+    registerOperations(routes);
     renderAccount(document.getElementById('account'));
     document.getElementById('searchForm').addEventListener('submit', (e) => {
       e.preventDefault();

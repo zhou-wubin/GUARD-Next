@@ -39,7 +39,7 @@ def put_preferences(body:PreferencesIn,user:User=Depends(current_user),session:S
 
 @router.get('/research')
 def research(user:User=Depends(current_user),session:Session=Depends(get_session)):
-    rows=session.scalars(select(EditorialEntry).where(EditorialEntry.status=='published',EditorialEntry.kind.in_(['guide','research','procedure'])).order_by(EditorialEntry.updated_at.desc()).limit(100)).all()
+    rows=session.scalars(select(EditorialEntry).where(EditorialEntry.status=='published',EditorialEntry.kind.in_(['guide','research','procedure','investment','risk'])).order_by(EditorialEntry.updated_at.desc()).limit(100)).all()
     return {'items':[entry_out(row)|{'locked':row.visibility=='member' and not membership.has_product(session,user,'research',entry_id=row.id)} for row in rows]}
 
 @router.get('/overview')

@@ -109,13 +109,14 @@ def test_research_request_links_only_owned_project(setup):
 
 def test_shared_public_shell_and_workbench_naming(setup):
     _,login,_=setup;c=login();headers=[]
-    for path in ['/about','/procurement','/guides','/research','/procedures','/training','/events','/services','/member','/login']:
+    for path in ['/about','/procurement','/guides','/research','/procedures','/training','/events','/services','/login']:
         response=c.get(path);assert response.status_code==200
         assert '<!--GUARD_' not in response.text and '机会工作台' not in response.text
         headers.append(re.search(r'<header class="site-header.*?</header>',response.text,re.S).group())
     assert len(set(headers))==1
     html=c.get('/member').text
-    assert all(label in html for label in ['工作台','市场与情报','项目管理','研究与研判','我的关注','我的服务','账号与权益'])
+    assert all(label in html for label in ['客户中心','市场与情报','我的项目','研究资料','我的关注','我的服务','账号与权益'])
+    assert 'product-header' not in html and '运营后台' not in html
     assert '/assets/member.js' in html
     for path in ['/about.html','/member.html','/login.html']:assert c.get(path).status_code==302
 

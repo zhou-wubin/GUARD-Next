@@ -3,9 +3,9 @@ import { api, closeDrawer, fmtDate, html, mount, openDrawer, options, raw, state
 const ROLE_HELP = {
   client: '客户账号：可维护个人项目和服务记录；产品按权益使用，不可访问内部项目',
   admin: '管理员：全部功能，包括账号管理',
-  operator: '运营：管理台（信源、采集、模型、推送）+ 前台全部功能 + 修正事件标签',
-  analyst: '分析师：前台查看、核验关系、维护项目和关注',
-  viewer: '只读：前台只能查看',
+  operator: '运营：处理客户服务、管理信源与采集、配置模型和推送，具备分析师权限',
+  analyst: '分析师：查看团队资料、核验关系、维护项目和关注',
+  viewer: '只读：查看团队业务资料',
 };
 
 function userForm(roles) {

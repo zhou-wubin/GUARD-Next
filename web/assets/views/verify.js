@@ -74,7 +74,7 @@ export async function render(root, params) {
   rels.sort((a, b) => (a.tier === b.tier ? 0 : a.tier === 'pending' ? -1 : 1));
   const selected = rels.find((r) => String(r.id) === params.id) || rels[0];
   mount(root, html`
-    <div class="page-head"><div><h1>关系核验工作台</h1><p>逐项补齐事件与项目的关系证据；不以空间相近替代业务关系</p></div></div>
+    <div class="page-head"><div><h1>关系核验</h1><p>逐项补齐事件与项目的关系证据；不以空间相近替代业务关系</p></div></div>
     <div class="rule-note"><b>核验铁律：</b>「空间相近」只提出核实问题。只有补齐具体地点、路线、服务商、合同关系之一，并确认业务确实受扰，才能升级为项目告警。</div>
     ${rels.length ? html`
       <div class="workbench">

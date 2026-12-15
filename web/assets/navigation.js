@@ -1,12 +1,11 @@
 import { can, html, mount } from './core.js';
 
 const modules = [
-  {key:'workspace',label:'工作台',name:'Workspace',icon:'M4 4h6v7H4zM14 4h6v4h-6zM4 15h6v5H4zM14 12h6v8h-6z',links:[{route:'workspace',label:'今日待办'},{route:'brief',label:'早间简报'},{route:'messages',label:'消息',counter:'unread'},{route:'follows',label:'我的关注'}]},
+  {key:'workspace',label:'团队首页',name:'Workspace',icon:'M4 4h6v7H4zM14 4h6v4h-6zM4 15h6v5H4zM14 12h6v8h-6z',links:[{route:'workspace',label:'今日待办'},{route:'brief',label:'早间简报'},{route:'messages',label:'消息',counter:'unread'},{route:'follows',label:'我的关注'}]},
   { key: 'projects', label: '项目管理', name: 'Projects', icon: 'M9 12l2 2 4-4M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
     links: [
-      { route: 'project-home', label: '项目总览' }, { route: 'monitor', label: '项目巡检与风险' }, { route: 'brief', label: '早间简报' },
-      { route: 'queue', label: '关系核验工作台', minimum: 'analyst', counter: 'pending' },
-      { route: 'messages', label: '消息', counter: 'unread' },
+      { route: 'project-home', label: '项目总览' }, { route: 'monitor', label: '项目巡检与风险' },
+      { route: 'queue', label: '关系核验', minimum: 'analyst', counter: 'pending' },
     ] },
   { key: 'atlas', label: '国别洞察', name: 'Atlas', icon: 'M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18', circle: true,
     links: [{ route: 'atlas', label: '国别概览' }, { route: 'atlas-projects', label: '在管项目敞口' },
@@ -14,19 +13,17 @@ const modules = [
   { key: 'radar', label: '机会雷达', name: 'Radar', icon: 'M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5M12 12l8-8M12 12h.01',
     links: [{ route: 'radar', label: '机会总览' }, { route: 'radar-matches', label: '项目匹配' },
       { route: 'radar-procurement', label: '招标采购' }, { route: 'radar-deadlines', label: '截止日历' }] },
-  { key: 'admin', label: '运营后台', name: 'Console', icon: 'M4 5h16v12H4zM8 21h8M12 17v4M8 9h.01M12 9h4M8 13h.01M12 13h4',
-    minimum: 'operator', base: '/admin/', links: [
-      { route: 'overview', label: '运行概览' }, { route: 'sources', label: '数据运营' },
+  {key:'ask',label:'证据问答',name:'Ask',icon:'M4 4h16v13h-6l-3 4v-4H4z',links:[{route:'ask',label:'提问与查证'}]},
+  { key: 'admin', label: '运营管理', name: 'Console', icon: 'M4 5h16v12H4zM8 21h8M12 17v4M8 9h.01M12 9h4M8 13h.01M12 13h4',
+    minimum: 'operator', links: [
+      { route: 'overview', label: '运行概览' }, { route: 'client-services', label: '客户服务' }, { route: 'sources', label: '数据运营' },
       { route: 'rules', label: '策略与模型' }, { route: 'quality', label: '质量与审计' },
-      { route: 'client-services', label: '客户与组织' },
+      { route: 'users', label: '账号与接入', minimum: 'admin' },
     ] },
 ];
-modules[1].links=modules[1].links.filter(x=>!['brief','messages'].includes(x.route));
-modules.push({key:'ask',label:'证据问答',name:'Ask',icon:'M4 4h16v13h-6l-3 4v-4H4z',links:[{route:'ask',label:'提问与查证'}]});
-const watch=modules[1];
+const watch=modules.find(item=>item.key==='projects');
 const dataLinks = [
   { route: 'events', label: '风险事件库' }, { route: 'projects', label: '项目台账' },
-  { route: 'follows', label: '我的关注' },
 ];
 const alias = { verify: 'queue', assess: 'queue', decisions: 'queue', 'ask-intel': 'ask' };
 const sectionIcons = {
@@ -51,7 +48,7 @@ const sectionIcons = {
   rules: 'M6 4v16m6-16v16m6-16v16M3 9h6m0 6h6m0-7h6',
   quality: 'M5 4h14v16H5zM8 12l3 3 5-5',
   'client-services': 'M12 11a3 3 0 1 0 0-6a3 3 0 0 0 0 6ZM5 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2',
-  push: 'M12 11a3 3 0 1 0 0-6a3 3 0 0 0 0 6ZM5 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2',
+  users: 'M12 11a3 3 0 1 0 0-6a3 3 0 0 0 0 6ZM5 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2',
 };
 let counts = {};
 const narrow = window.matchMedia('(max-width: 760px)');
@@ -66,7 +63,7 @@ export function setNavigationCounts(values) {
 }
 
 function primaryLink(item, active) {
-  const href = item.base || '/#/' + item.links[0].route;
+  const href = '#/' + item.links[0].route;
   return html`<a class="module-link ${active ? 'active' : ''}" href="${href}" title="${item.label}"
     data-section="${item.key}" aria-current="${active ? 'location' : 'false'}">
     <span class="module-icon"><svg viewBox="0 0 24 24" aria-hidden="true">
@@ -77,7 +74,7 @@ function primaryLink(item, active) {
 }
 
 function childLinks(item, selected, current) {
-  const base = item.base || '/';
+  const base = '';
   return item.links.filter((link) => !link.minimum || can(link.minimum)).map(({ route, label, counter }) => {
     const active = route === selected;
     const aria = !active ? 'false' : route === current ? 'page' : 'location';
@@ -104,6 +101,7 @@ export function updateNavigation(route, adminSection) {
   const brand = document.getElementById('railModuleContext');
   document.body.classList.toggle('ask-page', isAsk);
   context.textContent = active?.label || '';
+  context.parentElement.hidden = active.key === 'workspace' && selected === 'workspace';
   function placeModules() {
     const topbar = narrow.matches;
     const target = topbar ? picker : primary.parentElement;

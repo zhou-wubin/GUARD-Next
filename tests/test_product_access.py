@@ -46,7 +46,8 @@ def test_customer_membership_and_internal_boundary(setup,session):
     assert c.post('/api/member/requests',json={'note':'Ghana works'}).status_code==202
     assert c.get('/api/member/access').json()['request_pending']
     assert c.get('/api/member/procurement').status_code==403
-    assert c.get('/').headers['location']=='/member'
+    assert '公开动态' in c.get('/').text
+    assert c.get('/team').headers['location']=='/member'
     assert c.get('/login').headers['location']=='/member'
     assert op.put('/api/admin/memberships/'+str(users['customer'].id),json={'enabled':True,'days':30}).status_code==403
     assert admin.put('/api/admin/memberships/'+str(users['customer'].id),json={'enabled':True,'days':30}).status_code==200
@@ -156,3 +157,54 @@ def test_public_preview_handoff_preserves_access_and_notice(setup, session):
     source.public_listing = False
     session.commit()
     assert buyer.get(path).status_code == 404
+
+
+def test_public_entry_and_single_team_shell(setup):
+    app, _ = setup
+    visitor = client(app)
+    assert visitor.get('/team').headers['location'] == '/login?next=/team'
+    assert visitor.get('/admin/').status_code == 302
+    for name in [None, 'admin', 'op', 'customer']:
+        c = client(app, name)
+        page = c.get('/')
+        assert page.status_code == 200 and 'front-tenders' in page.text
+        assert 'assets/app.js' not in page.text and 'assets/public.js' in page.text
+        if name in ('admin', 'op'):
+            team = c.get('/team')
+            assert team.status_code == 200 and 'no-store' in team.headers['cache-control']
+            assert team.content == c.get('/admin/').content == c.get('/admin/index.html').content
+            assert c.get('/login').headers['location'] == '/team'
+            assert c.get('/login',params={'next':'//invalid.example'}).headers['location'] == '/team'
+        if name == 'customer':
+            assert c.get('/team').headers['location'] == '/member'
+            assert c.get('/api/admin/overview').status_code == 403
+
+
+@pytest.mark.parametrize('kind', ['investment', 'risk'])
+def test_published_channels_require_sources_and_never_expose_private_projects(setup,kind):
+    app,_=setup
+    guest,op,buyer=client(app),client(app,'op'),client(app,'customer')
+    channels=['/guides','/investment','/procurement','/risk','/services','/training']
+    for path in channels:
+        response=guest.get(path)
+        assert response.status_code==200
+        nav=response.text.split('aria-label="栏目导航">')[1].split('</nav>')[0]
+        assert nav.count('<a ')==6 and all('href="'+p+'"' in nav for p in channels)
+    api='/api/public/content?kind='+kind
+    payload={'kind':kind,'title':'测试资料','slug':'pilot-'+kind,'country':'GHA','status':'draft',
+             'summary':'Published abstract','body':'RESTRICTED_BODY','authorship':'reference','visibility':'member'}
+    draft=op.post('/api/admin/content',json=payload)
+    assert draft.status_code==201 and guest.get(api).json()['total']==0
+    target='/api/admin/content/'+str(draft.json()['id'])
+    payload.update(status='published')
+    assert op.put(target,json=payload).status_code==422
+    payload.update(source_name='Official',source_date='2025-01-01',source_url='https://example.org/notice')
+    assert buyer.put(target,json=payload).status_code==403
+    assert op.put(target,json=payload).status_code==200
+    data=guest.get(api+'&country=GHA').json()
+    assert data['total']==1 and data['items'][0]['kind']==kind
+    assert next(c['iso2'] for c in data['countries'] if c['code']=='GHA')=='GH'
+    assert 'RESTRICTED_BODY' not in str(data)
+    assert guest.get('/api/public/content/pilot-'+kind).json()['locked']
+    assert guest.get(api+'&country=KEN').json()['total']==0
+    assert buyer.get('/api/member/projects').json()['items']==[]

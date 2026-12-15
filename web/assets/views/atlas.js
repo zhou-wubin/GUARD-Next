@@ -278,7 +278,7 @@ async function renderCountry(root, iso, days) {
       ${d.sources.length ? html`<div class="chips">${d.sources.map((s) => html`<span class="chip">${s.name}
           ${!s.enabled ? badge('已停用') : s.last_status === 'error' ? badge('采集异常', 'amber') : ''}</span>`)}</div>`
       : html`<p class="muted">还没有${d.name}的当地信源，只靠区域和国际媒体，容易漏掉地方新闻。${can('operator')
-        ? html`可以在 <a href="/admin/#/sources">管理台 · 信源管理</a> 添加。` : '可以请运营在管理台添加。'}</p>`}
+        ? html`可以在 <a href="/team#/sources">运营管理 · 信源管理</a> 添加。` : '可以请运营在运营管理中添加。'}</p>`}
     </section>`);
 
   loadLatestNews(root.querySelector('[data-latest-news]'), d.country);
