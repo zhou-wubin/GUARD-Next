@@ -1,0 +1,19 @@
+name: Data Engine integrity
+on:
+  push:
+    branches: [product/radar-search-v33]
+    paths: ['qianshao/data_engine.py', 'tests/test_data_engine.py', '.github/workflows/data-engine.yml']
+  pull_request:
+    paths: ['qianshao/data_engine.py', 'tests/test_data_engine.py', '.github/workflows/data-engine.yml']
+permissions:
+  contents: read
+jobs:
+  sqlite-integrity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install 'sqlalchemy>=2.0,<3' 'pytest>=8,<10'
+      - run: python -m pytest -q tests/test_data_engine.py
