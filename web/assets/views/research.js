@@ -74,28 +74,28 @@ function messageBody(data) {
 }
 
 function transcript() {
-  return html`${conversation.length ? conversation.map((turn) => html`
+  return html`${conversation.length ? conversation.map((turn, index) => html`
     <p class="ask-question">${turn.question}</p>
-    ${turn.data ? html`<article class="ask-reply" aria-label="答复">${messageBody(turn.data)}</article>` : ''}
+    ${turn.data ? html`<article class="ask-reply" data-turn="${index}" aria-label="答复">${messageBody(turn.data)}</article>` : ''}
   `) : ''}
   ${pending ? html`<p class="ask-status" role="status"><span aria-hidden="true"></span>正在匹配关键词并查找资料…</p>` : ''}
   ${error ? html`<p class="form-error" role="alert">${error}</p>` : ''}`;
 }
 
 export function render(root, params) {
-  mount(root, html`<section class="ask-chat" aria-labelledby="askTitle">
+  mount(root, html`<div class="guard-ask-layout"><section class="ask-chat" aria-labelledby="askTitle">
     <header class="ask-chat-head">
-      <h1 id="askTitle">Guard Ask</h1>
-      <div class="actions">${can('admin') ? html`<a href="/admin/#/knowledge" class="btn ghost sm">知识库</a>` : ''}
+      <h1 id="askTitle">专业研究助手 · Ask</h1>
+      <div class="actions">${can('admin') ? html`<a href="/team#/knowledge" class="btn ghost sm">知识库</a>` : ''}
         <button class="btn ghost sm" id="newAsk" type="button">新对话</button></div>
     </header>
     <div class="ask-log" id="askLog" role="log" aria-label="对话记录" aria-live="polite" tabindex="0" ${conversation.length ? '' : 'hidden'}>${transcript()}</div>
     <div class="ask-compose">
-    <p class="ask-welcome" id="askWelcome" ${conversation.length ? 'hidden' : ''}>想了解哪个国家的法规、税务或项目动态？</p>
+    <p class="ask-welcome" id="askWelcome" ${conversation.length ? 'hidden' : ''}>从一个业务问题开始</p>
     <form class="ask-input" id="askChatForm">
       <textarea name="question" aria-label="输入问题" placeholder="输入问题，或继续追问…" rows="2" minlength="2" maxlength="500" required>${params.q || ''}</textarea>
       <div class="ask-input-actions">
-        <details class="ask-options"><summary>回答设置</summary><div class="ask-options-panel">
+        <details class="ask-options"><summary>资料与模型设置</summary><div class="ask-options-panel">
           <label class="inline-check"><input name="use_model" type="checkbox" /> 用 DeepSeek 整理</label>
           <label class="inline-check"><input name="use_web" type="checkbox" /> 补搜官方网站</label>
           <p class="small muted">模型整理会发送这条问题和公开资料摘录。官网搜索只发送匹配到的公开主题词。</p>
@@ -103,20 +103,32 @@ export function render(root, params) {
         <button class="btn primary" type="submit">发送 <span aria-hidden="true">↑</span></button>
       </div>
     </form>
+    <p class="small muted ask-mode" role="status">当前仅检索 GUARD 已有资料</p>
     <div class="ask-examples" id="askExamples" aria-label="示例问题" ${conversation.length ? 'hidden' : ''}>${examples.map((example) => html`
       <button class="btn" type="button" data-example="${example}">${example} <span aria-hidden="true">↗</span></button>`)}</div>
     </div>
-  </section>`);
+  </section><aside class="guard-evidence-pane" aria-label="回答依据"><h2>依据与出处</h2><div id="askEvidencePanel"><p class="muted">提出问题后，在这里核对当前答复的资料、日期与原文。</p></div></aside></div>`);
   const form = root.querySelector('#askChatForm');
   const log = root.querySelector('#askLog');
   const input = form.elements.question;
   const submit = form.querySelector('[type=submit]');
+  form.addEventListener('change', () => {
+    const modes = ['GUARD 已有资料'];
+    if (form.elements.use_web.checked) modes.push('官网补搜');
+    if (form.elements.use_model.checked) modes.push('DeepSeek 整理');
+    root.querySelector('.ask-mode').textContent = modes.join(' · ');
+  });
   const reset = root.querySelector('#newAsk');
   const prompts = root.querySelector('#askExamples');
   const welcome = root.querySelector('#askWelcome');
   const sync = (scroll = false) => {
     if (!log.isConnected) return;
     mount(log, transcript());
+    const latest=conversation.at(-1)?.data;
+    const evidence=root.querySelector('#askEvidencePanel');
+    if(latest?.research)mount(evidence,html`${latest.research.evidence.length?latest.research.evidence.map(sourceCard):html`<p class="muted">当前答复没有可引用的资料片段。</p>`}${latest.research.catalog?catalogCard(latest.research.catalog):''}`);
+    else if(latest?.intel)mount(evidence,html`${latest.intel.evidence.length?evidenceList(latest.intel.evidence):html`<p class="muted">当前范围没有可引用的记录。</p>`}`);
+    else mount(evidence,html`<p class="muted">${pending?'正在查找依据…':'提出问题后，在这里核对资料与原文。'}</p>`);
     log.hidden = conversation.length === 0 && !error;
     welcome.hidden = prompts.hidden = conversation.length > 0;
     submit.disabled = pending;
@@ -143,13 +155,21 @@ export function render(root, params) {
   log.addEventListener('click', (event) => {
     const link = event.target.closest('[data-jump]');
     if (!link) return;
-    const sources = link.closest('.ask-reply').querySelector('[data-sources]');
+    const reply = link.closest('.ask-reply');
+    const turn = conversation[Number(reply.dataset.turn)];
+    if (!turn?.data?.research) return;
+    const sources = root.querySelector('#askEvidencePanel');
+    const research = turn.data.research;
+    mount(sources, html`<p class="small muted">第 ${Number(reply.dataset.turn)+1} 轮 · ${turn.question}</p>
+      ${research.evidence.map(sourceCard)}
+      ${research.catalog ? catalogCard(research.catalog) : ''}`);
     const source = [...sources.querySelectorAll('[data-citation]')].find((row) => row.dataset.citation === link.dataset.jump);
     if (!source) return;
-    sources.open = true;
+    source.classList.add('selected-source');
     const detail = source.querySelector('details');
     detail.open = true;
-    detail.querySelector('summary').focus();
+    detail.querySelector('summary').focus({preventScroll:true});
+    source.scrollIntoView({block:'nearest'});
   });
   input.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {

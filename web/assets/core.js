@@ -153,6 +153,8 @@ export function renderAccount(el, { switchLink } = {}) {
     <summary><span class="avatar">${(u.display_name || u.username).slice(0, 1)}</span><span class="label">${u.display_name || u.username}</span></summary>
     <div class="account-menu">
       <div class="account-head"><b>${u.display_name || u.username}</b><span class="muted small">${u.username} · ${u.role_zh}</span></div>
+      <a href="/">返回官网</a>
+      <a href="/member">查看客户界面</a>
       ${switchLink ? html`<a href="${switchLink.href}">${switchLink.label}</a>` : ''}
       <button type="button" data-act="theme">${themeLabel()}</button>
       <button type="button" data-act="password">修改密码</button>
@@ -187,7 +189,7 @@ export function navigate(name, params = {}) {
   else location.hash = next;
 }
 
-const MODULE_ZH = { Watch: '项目巡检', Atlas: '国别洞察', Radar: '机会雷达', Console: '管理工作台' };
+const MODULE_ZH = { Watch: '项目巡检', Atlas: '国别洞察', Radar: '机会雷达', Console: '运营管理' };
 
 function showModule(module) {
   document.title = `${document.getElementById('crumb').textContent} · GUARD ${module}`;
@@ -202,7 +204,7 @@ let renderSeq = 0;
 let previousRoute;
 export async function render() {
   const { name, params } = parseHash();
-  const [title, loader, module = document.body.classList.contains('admin') ? 'Console' : 'Watch'] = ROUTES[name];
+  const [title, loader, module = 'Watch'] = ROUTES[name];
   const seq = ++renderSeq;
   const currentRoute = { name, page: params.page, list: params.list };
   if (previousRoute && (previousRoute.name !== name || previousRoute.page !== params.page || previousRoute.list !== params.list)) {
@@ -214,7 +216,12 @@ export async function render() {
   showModule(module);
   document.querySelectorAll('[data-route]').forEach((a) => a.classList.toggle('active', a.dataset.route === name));
   beforeRender?.();
-  const root = document.getElementById('view');
+  let root = document.getElementById('view');
+  if (root.dataset.route && root.dataset.route !== name) {
+    const fresh = root.cloneNode(false);
+    root.replaceWith(fresh);
+    root = fresh;
+  }
   if (!root.dataset.route || root.dataset.route !== name) mount(root, html`<div class="loading">加载中…</div>`);
   root.dataset.route = name;
   try {
@@ -226,7 +233,7 @@ export async function render() {
     mount(root, html`<div class="card">${empty('页面加载失败', err.message || String(err))}</div>`);
     console.error(err);
   }
-  afterRender?.();
+  if (seq === renderSeq) afterRender?.();
 }
 
 export async function startApp({ routes, home, onReady, after, before }) {

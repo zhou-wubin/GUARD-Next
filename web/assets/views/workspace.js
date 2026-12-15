@@ -1,4 +1,4 @@
-import { api, can, dataBadge, fmtDate, html, mount } from '../app.js';
+import { api, can, country, dataBadge, fmtDate, html, mount } from '../app.js';
 import { decisionList } from './decisions.js';
 
 const DATE = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' });
@@ -40,9 +40,10 @@ function queuePanel(items) {
 
 export async function render(root) {
   const staff = can('analyst');
-  const [stats, records, published, drafts, candidates] = await Promise.all([
+  const [stats, records, published, drafts, candidates, deadlines] = await Promise.all([
     api('/stats'), api('/v1/decisions?limit=6'), api('/v1/decisions?publication=published&limit=20'),
     staff ? api('/v1/decisions?publication=draft&limit=100') : [], staff ? api('/v1/assessment-candidates') : [],
+    api('/radar?view=deadlines&days=90'),
   ]);
   const direct = published.filter((d) => d.status === 'published' && d.review?.outcome === 'confirmed');
   const recent = records.filter((d) => !direct.some((entry) => entry.decision_id === d.decision_id)).slice(0, 4);
@@ -70,22 +71,27 @@ export async function render(root) {
     <header class="work-heading">
       <div>
         <time class="work-date" datetime="${now.toISOString()}">${DATE.format(now)}</time>
-        <h1>今日巡检</h1>
+        <h1>今日工作</h1>
         <p>${lastRun?.finished_at ? '最近采集 ' + fmtDate(lastRun.finished_at, true) : lastRun ? '采集尚未结束' : '暂无采集记录'}</p>
       </div>
       <div class="work-heading-actions">
+        ${can('operator') ? html`<a class="btn" href="#/client-services">客户服务</a><a class="btn" href="#/overview">运营概览</a>` : ''}
         <a class="btn" href="#/brief">早间简报</a>
-        ${staff ? html`<a class="btn primary" href="#/assess">发起研判 <span aria-hidden="true">→</span></a>` : ''}
+        ${staff && !stats.projects ? html`<a class="btn primary" href="#/projects?create=1">登记首个项目</a>` : staff ? html`<a class="btn primary" href="#/assess">发起研判 <span aria-hidden="true">→</span></a>` : ''}
       </div>
     </header>
-    <section class="work-metrics" aria-label="项目与研判概况">
+    ${!stats.projects && !visibleTasks.length && !direct.length ? html`
+      <section class="card work-start">
+        <div><h2>先看看近期商机</h2><p class="muted">可按国家、行业或采购方筛选。登记项目后，这里会显示匹配线索和待办事项。</p></div>
+        <a class="btn" href="#/radar">浏览商机 →</a>
+      </section>` : html`<section class="work-metrics" aria-label="项目与研判概况">
       ${staff
         ? metric('待核验', needsReview.length + candidates.length, '#/queue', 'metric-amber')
         : metric('当前风险线索', stats.pending, '#/brief', 'metric-amber')}
       ${staff ? metric('待发布', ready.length, '#/queue', 'metric-blue') : ''}
       ${metric('近期确认影响', direct.length, '#/decisions', 'metric-red')}
       ${metric('在管项目', stats.projects, '#/project-home', 'metric-brand')}
-    </section>
+    </section>`}
     <div class="work-columns ${staff ? 'work-with-queue' : ''}">
       ${staff ? queuePanel(visibleTasks) : ''}
       <section class="work-results" aria-labelledby="work-results-title">
@@ -96,4 +102,9 @@ export async function render(root) {
     </div>
     ${recent.length ? html`<section class="card flat work-recent"><div class="work-panel-head"><h2>近期其他研判</h2></div>
       ${decisionList(recent, { showEmpty: false })}</section>` : ''}`);
+  const columns=root.querySelector('.work-columns');
+  if(staff)columns.classList.add('guard-staff-columns');
+  const history=root.querySelector('.work-recent');
+  const panel=document.createElement('section');panel.className='work-deadlines';mount(panel,html`<div class="work-panel-head"><h2>近期截止</h2><a href="#/radar-deadlines?days=90">截止日历 →</a></div><div class="work-feed">${deadlines.items.slice(0,4).map(event=>html`<article class="work-deadline-item"><time datetime="${event.detail.deadline}"><b>${event.detail.deadline.slice(-2)}</b><span>${event.detail.deadline.slice(5,7)} 月</span></time><div><a href="#/events?id=${event.id}">${event.title}</a><p>${country(event.country)} · ${event.detail.days_left === 0 ? '今天截止' : event.detail.days_left + ' 天后截止'} ${dataBadge(event.data_status)}</p></div></article>`)}</div>${!deadlines.items.length?html`<div class="card flat work-empty"><p>当前暂无有明确日期的有效公告。</p></div>`:''}`);columns.append(panel);
+  if(history)root.append(history);
 }

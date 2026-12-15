@@ -50,8 +50,9 @@ function projectForm(p = {}) {
 }
 
 function openForm(p) {
-  const el = openDrawer(p ? `编辑项目 ${p.code}` : '新增项目', projectForm(p), {
-    foot: html`${p ? html`<button class="btn danger" type="button" id="deleteBtn">删除项目</button>` : ''}
+  const editing=Boolean(p?.id);
+  const el = openDrawer(editing ? `编辑项目 ${p.code}` : '新增项目', projectForm(p || {}), {
+    foot: html`${editing ? html`<button class="btn danger" type="button" id="deleteBtn">删除项目</button>` : ''}
       <button class="btn" type="button" data-close>取消</button><button class="btn primary" type="submit" form="projectForm">保存</button>`,
   });
   const form = el.querySelector('#projectForm');
@@ -67,7 +68,7 @@ function openForm(p) {
     e.preventDefault();
     const f = new FormData(form);
     const body = Object.fromEntries(['code', 'name', 'country', 'industry', 'status', 'segment', 'subtype', 'owner', 'region', 'location', 'note'].map((k) => [k, String(f.get(k) || '').trim()]));
-    body.followed = p ? p.followed : true;
+    body.followed = editing ? p.followed : true;
     body.dependencies = [...rows.querySelectorAll('[data-dep]')].map((r) => ({
       kind: r.querySelector('[name=kind]').value,
       name: r.querySelector('[name=name]').value.trim(),
@@ -75,7 +76,7 @@ function openForm(p) {
       mechanism: r.querySelector('[name=mechanism]').value,
     })).filter((d) => d.name);
     try {
-      await api(p ? `/projects/${p.id}` : '/projects', { method: p ? 'PUT' : 'POST', body });
+      await api(editing ? `/projects/${p.id}` : '/projects', { method: editing ? 'PUT' : 'POST', body });
       toast('已保存，并已对当前事件重新匹配');
       closeDrawer();
       navigate('projects');
@@ -95,12 +96,14 @@ function openForm(p) {
 
 export async function render(root, params) {
   const projects = await api('/projects');
-  const size = 9;
+  const board=params.layout!=='list';
+  const size = board?Math.max(1,projects.length):9;
   const page = Math.min(pageNumber(params.page), Math.max(1, Math.ceil(projects.length / size)));
   const visible = projects.slice((page - 1) * size, page * size);
   mount(root, html`
-    <div class="page-head"><div><h1>项目台账</h1><p>登记在管和拟投项目及其依赖。没有项目台账，系统只能做国别 / 标签弱提醒。</p></div>
+    <div class="page-head"><div><h1>项目管理</h1><p>登记在管和拟投项目及其依赖。没有项目台账，系统只能做国别 / 标签弱提醒。</p></div>
       <div class="right">${can('analyst') ? html`<button class="btn primary" id="newBtn" type="button">＋ 新增项目</button>` : ''}</div></div>
+    <div class="guard-radar-viewbar" role="group" aria-label="团队项目视图"><button class="btn sm" type="button" data-layout="board" aria-pressed="${board}">状态看板</button><button class="btn sm" type="button" data-layout="list" aria-pressed="${!board}">项目列表</button></div>
     ${visible.length ? html`<div class="cards">${visible.map((p) => html`
       <article class="card">
         <div class="badges"><span class="eyebrow">${country(p.country)} · ${industry(p.industry)}${p.segment ? ' · ' + segment(p.industry, p.segment) : ''} · ${STATUS[p.status]}</span>${dataBadge(p.data_status)}</div>
@@ -108,6 +111,8 @@ export async function render(root, params) {
         ${p.dependencies.length ? listPreview(p.dependencies, (items) => html`<ul class="plain small">${items.map((d) => html`<li><span class="muted">${zh('dependency_kinds', d.kind)}：</span>${d.name}${d.aliases.length ? html` <span class="muted">（${d.aliases.join(' / ')}）</span>` : ''}</li>`)}</ul>`, { label: '查看更多依赖' })
           : html`<p class="small muted">还没有登记依赖。</p>`}
         <div class="badges" style="margin-top:10px">
+          <a class="btn sm" href="#/atlas?c=${p.country}">国别研究</a>
+          <a class="btn sm" href="#/radar?country=${p.country}&industry=${p.industry}">同国同行业商机</a>
           ${p.relation_counts.direct_verified ? html`<span class="badge red">已核实 ${p.relation_counts.direct_verified}</span>` : ''}
           ${p.relation_counts.pending ? html`<span class="badge amber">待核实 ${p.relation_counts.pending}</span>` : ''}
           ${p.relation_counts.indirect ? html`<span class="badge blue">间接 ${p.relation_counts.indirect}</span>` : ''}
@@ -115,10 +120,22 @@ export async function render(root, params) {
       </article>`)}</div>`
     : html`<div class="card">${empty('还没有登记项目', '新增第一个项目，并登记它的作业地点、运输路线、服务商和合同对手方。')}</div>`}
     ${pageLinks('projects', params, page, size, projects.length)}`);
+  if(board&&visible.length){const container=root.querySelector('.cards'),cards=[...container.children];container.className='guard-team-board';
+    for(const [status,label]of Object.entries(STATUS)){const col=document.createElement('section');col.className='guard-project-column';const matched=visible.map((p,i)=>p.status===status?cards[i]:null).filter(Boolean);const title=document.createElement('h2');title.textContent=label+' · '+matched.length;col.append(title,...matched);if(!matched.length){const empty=document.createElement('p');empty.className='muted small';empty.textContent='暂无项目';col.append(empty);}container.append(col);}}
+  root.querySelectorAll('[data-layout]').forEach(button=>button.addEventListener('click',()=>{const next={...params,layout:button.dataset.layout};delete next.page;delete next.create;delete next.from_event;delete next.id;navigate('projects',next);}));
   root.querySelector('#newBtn')?.addEventListener('click', () => openForm(null));
   root.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => openForm(projects.find((p) => String(p.id) === b.dataset.edit))));
+  if (params.create === '1' && !params.id && !params.from_event && can('analyst')) openForm(null);
   if (params.id && can('analyst')) {
     const p = projects.find((x) => String(x.id) === params.id);
     if (p) openForm(p);
+  }
+  if (/^\d+$/.test(params.from_event||'') && can('analyst')) {
+    try {
+      const event=await api('/events/'+encodeURIComponent(params.from_event));
+      if(!root.isConnected||root.dataset.route!=='projects')return;
+      if(event.kind!=='opportunity'||event.review_status==='rejected')throw Error('该记录不适合转换为拟投项目');
+      openForm({name:event.title.slice(0,200),country:event.country,industry:event.industry,status:'prospect',note:'来源商机 #'+event.id+'\n'+(event.summary||'')});
+    } catch(error) { toast(error.message,'error'); }
   }
 }

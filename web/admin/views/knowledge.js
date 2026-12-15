@@ -155,7 +155,7 @@ export async function render(root) {
   const t = overview.totals;
   mount(root, html`<header class="page-head"><div><h1>专业知识库</h1>
     <p>收录法规、政策和官方指引。原始文档切段入库后可引用到页；人工条目按条款录入。</p></div>
-    <div class="right"><a href="/#/ask" class="btn">打开专业问答</a><button class="btn primary" id="addKnowledge">录入资料</button></div></header>
+    <div class="right"><a href="/team#/ask" class="btn">打开专业问答</a><button class="btn primary" id="addKnowledge">录入资料</button></div></header>
 
     <div class="kpis">
       <div class="kpi brand"><span>资料文档</span><b>${t.documents}</b><small>其中法规原文 ${t.statutes} 份</small></div>

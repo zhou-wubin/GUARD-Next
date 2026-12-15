@@ -333,7 +333,7 @@ def match(ev: Event, projects: list[Project]) -> dict:
 
 def opportunity_radar(session: Session, days: int, country: str | None = None, industry: str | None = None,
                       otype: str | None = None, mine: bool = False, stage: str | None = None,
-                      scope: str = "all", view: str = "all") -> dict:
+                      scope: str = "all", view: str = "all", q: str | None = None) -> dict:
     days = window(days)
     # 指定了国家就按国家筛，不再受重点范围限制（从非重点国的详情页跳过来时不会是空的）
     scope = "focus" if scope == "focus" and not country else "all"
@@ -348,6 +348,19 @@ def opportunity_radar(session: Session, days: int, country: str | None = None, i
               if (not country or country in countries_of(ev)) and (not industry or ev.industry == industry)
               and (not otype or ev.opportunity_type == otype) and (not mine or m["level"] != "low")
               and (not stage or d["stage"] == stage)]
+
+    terms = (q or "").casefold().split()
+    if terms:
+        def matches_query(row):
+            ev, _, detail = row
+            codes = countries_of(ev)
+            fields = [ev.title, ev.summary, detail.get("issuer"), detail.get("amount"),
+                      detail.get("stage"), ev.industry, tx.INDUSTRY_ZH.get(ev.industry),
+                      *codes, *(tx.COUNTRY_ZH.get(code) for code in codes)]
+            text = " ".join(str(value) for value in fields if value).casefold()
+            return all(term in text for term in terms)
+
+        scored = [row for row in scored if matches_query(row)]
 
     def deadline_key(d: dict) -> int:  # 还没截止的按剩余天数排，没写或已截止的排后面
         return d["days_left"] if d["days_left"] is not None and d["days_left"] >= 0 else 10_000

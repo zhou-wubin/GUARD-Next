@@ -7,13 +7,19 @@ const registrationError = document.getElementById('registrationError');
 const success = document.getElementById('registrationSuccess');
 const query = new URLSearchParams(location.search);
 
-function nextUrl() {
-  const next = query.get('next') || '/';
-  if (!next.startsWith('/') || next.startsWith('//') || next.includes('\\')) return '/';
+function nextUrl(role) {
+  const next = query.get('next') || '';
+  const fallback = role === 'client' ? '/member' : '/team';
+  if (!next.startsWith('/') || next.startsWith('//') || next.includes('\\')) return fallback;
   const target = new URL(next, location.origin);
-  if (target.origin !== location.origin) return '/';
+  if (target.origin !== location.origin) return fallback;
   if (!target.hash) target.hash = location.hash;
-  return target.pathname + target.search + target.hash;
+  if (target.pathname === '/member') return target.pathname + target.search + target.hash;
+  if (role === 'client') return fallback;
+  if (['/', '/index.html', '/team'].includes(target.pathname)) return '/team' + target.hash;
+  if (['admin','operator'].includes(role) && ['/admin','/admin/','/admin/index.html','/docs','/redoc','/openapi.json'].includes(target.pathname))
+    return target.pathname + target.search + target.hash;
+  return fallback;
 }
 
 async function post(path, body, fallback) {
@@ -22,7 +28,7 @@ async function post(path, body, fallback) {
     headers: { 'Content-Type': 'application/json', 'X-QS': '1' },
     body: JSON.stringify(body),
   });
-  if (response.ok) return;
+  if (response.ok) return path === '/api/auth/login' ? response.json() : null;
   const error = await response.json().catch(() => null);
   throw new Error(typeof error?.detail === 'string' ? error.detail : fallback);
 }
@@ -33,8 +39,8 @@ loginForm.addEventListener('submit', async (event) => {
   loginButton.disabled = true;
   loginButton.textContent = '登录中…';
   try {
-    await post('/api/auth/login', Object.fromEntries(new FormData(loginForm)), '登录失败，请重试。');
-    location.href = nextUrl();
+    const account = await post('/api/auth/login', Object.fromEntries(new FormData(loginForm)), '登录失败，请重试。');
+    location.replace(nextUrl(account.role));
   } catch (error) {
     loginError.textContent = error.message;
     loginError.hidden = false;
@@ -86,3 +92,11 @@ registrationForm.addEventListener('submit', async (event) => {
   }
 });
 if (query.get('register') === '1') dialog.showModal();
+
+const purpose = document.getElementById('login-purpose');
+const destination = query.get('next') || '';
+if (purpose && destination.startsWith('/member')) {
+  purpose.hidden=false;
+  purpose.textContent=destination.includes('#notices') ? '登录后继续查看采购公告，具体内容按账号权限开放。'
+    : destination.includes('#services') ? '登录后继续查看或提交服务需求。' : '登录后继续进入客户中心。';
+}

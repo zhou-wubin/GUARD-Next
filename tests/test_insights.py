@@ -119,3 +119,22 @@ def test_period_comparison_needs_full_history(world, client, session):
     d = client.get("/api/atlas/ZMB?days=30").json()
     assert d["comparable"] and "比上一周期增加 1 个" in d["summary"]
     assert client.get("/api/atlas?days=90").json()["comparable"] is False  # 90 天的上一周期要 180 天前就开始采
+
+
+def test_radar_keyword_search(world, client):
+    response = client.get("/api/radar", params={"days": 30, "q": "赞比亚 zccm"})
+    assert response.status_code == 200
+    data = response.json()
+    assert [row["title"] for row in data["items"]] == ["赞比亚矿权招标"]
+    assert data["totals"]["shown"] == 1
+    assert data["totals"]["all"] == 4
+    assert data["by_country"] == [["ZMB", 1]]
+    assert client.get("/api/radar", params={"q": "zccm", "country": "KEN"}).json()["items"] == []
+    assert len(client.get("/api/radar", params={"q": "   "}).json()["items"]) == 4
+
+
+def test_radar_combined_fields_and_limits(world, client):
+    for query in ("ZMB 矿业 ZCCM", "mining 赞比亚 zccm"):
+        result = client.get("/api/radar", params={"q": query}).json()
+        assert [row["title"] for row in result["items"]] == ["赞比亚矿权招标"]
+    assert client.get("/api/radar", params={"q": "a" * 201}).status_code == 422

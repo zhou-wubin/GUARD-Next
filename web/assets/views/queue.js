@@ -12,7 +12,7 @@ export async function render(root) {
   ]);
   const todo = drafts.filter((d) => !d.review || d.status === 'needs_review');
   const ready = drafts.filter((d) => d.review && d.status !== 'needs_review');
-  mount(root, html`<div class="page-head"><div><h1>关系核验工作台</h1><p>先补项目关系与业务受扰证据，再确认结论。</p></div>
+  mount(root, html`<div class="page-head"><div><h1>关系核验</h1><p>先补项目关系与业务受扰证据，再确认结论。</p></div>
     <div class="right"><a class="btn" href="#/decisions">研判记录</a><a class="btn primary" href="#/assess">发起研判</a></div></div>
     <section class="card flat"><div class="section-head"><h2>待补证或需复核 · ${todo.length}</h2></div>${listPreview(todo, decisionList, { size: 5 })}</section>
     <section class="card flat"><div class="section-head"><h2>核验完成，待发布 · ${ready.length}</h2></div>${listPreview(ready, decisionList, { size: 5 })}</section>

@@ -1,11 +1,11 @@
 import { can, html, mount } from './core.js';
 
 const modules = [
-  { key: 'watch', label: '项目巡检', name: 'Watch', icon: 'M9 12l2 2 4-4M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
+  {key:'workspace',label:'团队首页',name:'Workspace',icon:'M4 4h6v7H4zM14 4h6v4h-6zM4 15h6v5H4zM14 12h6v8h-6z',links:[{route:'workspace',label:'今日待办'},{route:'brief',label:'早间简报'},{route:'messages',label:'消息',counter:'unread'},{route:'follows',label:'我的关注'}]},
+  { key: 'projects', label: '项目管理', name: 'Projects', icon: 'M9 12l2 2 4-4M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
     links: [
-      { route: 'brief', label: '早间简报' }, { route: 'monitor', label: '项目风险监控' },
-      { route: 'queue', label: '关系核验工作台', minimum: 'analyst', counter: 'pending' },
-      { route: 'messages', label: '消息', counter: 'unread' },
+      { route: 'project-home', label: '项目总览' }, { route: 'monitor', label: '项目巡检与风险' },
+      { route: 'queue', label: '关系核验', minimum: 'analyst', counter: 'pending' },
     ] },
   { key: 'atlas', label: '国别洞察', name: 'Atlas', icon: 'M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18', circle: true,
     links: [{ route: 'atlas', label: '国别概览' }, { route: 'atlas-projects', label: '在管项目敞口' },
@@ -13,21 +13,23 @@ const modules = [
   { key: 'radar', label: '机会雷达', name: 'Radar', icon: 'M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5M12 12l8-8M12 12h.01',
     links: [{ route: 'radar', label: '机会总览' }, { route: 'radar-matches', label: '项目匹配' },
       { route: 'radar-procurement', label: '招标采购' }, { route: 'radar-deadlines', label: '截止日历' }] },
-  { key: 'admin', label: '管理工作台', name: 'Console', icon: 'M4 5h16v12H4zM8 21h8M12 17v4M8 9h.01M12 9h4M8 13h.01M12 13h4',
-    minimum: 'operator', base: '/admin/', links: [
-      { route: 'overview', label: '运行概览' }, { route: 'sources', label: '数据运营' },
+  {key:'ask',label:'证据问答',name:'Ask',icon:'M4 4h16v13h-6l-3 4v-4H4z',links:[{route:'ask',label:'提问与查证'}]},
+  { key: 'admin', label: '运营管理', name: 'Console', icon: 'M4 5h16v12H4zM8 21h8M12 17v4M8 9h.01M12 9h4M8 13h.01M12 13h4',
+    minimum: 'operator', links: [
+      { route: 'overview', label: '运行概览' }, { route: 'client-services', label: '客户服务' }, { route: 'sources', label: '数据运营' },
       { route: 'rules', label: '策略与模型' }, { route: 'quality', label: '质量与审计' },
-      { route: 'push', label: '组织与集成' },
+      { route: 'users', label: '账号与接入', minimum: 'admin' },
     ] },
 ];
-const [watch] = modules;
+const watch=modules.find(item=>item.key==='projects');
 const dataLinks = [
-  { route: 'events', label: '风险事件库' }, { route: 'projects', label: '我的项目' },
-  { route: 'follows', label: '我的关注' },
+  { route: 'events', label: '风险事件库' }, { route: 'projects', label: '项目台账' },
 ];
-const alias = { workspace: 'brief', 'project-home': 'monitor', verify: 'queue', assess: 'queue', decisions: 'queue', 'ask-intel': 'ask' };
+const alias = { verify: 'queue', assess: 'queue', decisions: 'queue', 'ask-intel': 'ask' };
 const sectionIcons = {
+  workspace: 'M4 4h6v7H4zM14 4h6v4h-6zM4 15h6v5H4zM14 12h6v8h-6z',
   brief: 'M12 3v2M5 7l1.5 1.5M19 7l-1.5 1.5M7 16a5 5 0 0 1 10 0M4 20h16',
+  'project-home': 'M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6',
   monitor: 'M3 12h4l3-7 4 14 3-7h4',
   projects: 'M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6',
   follows: 'M12 17.3l-6.2 3.6 1.6-7L2 9.2l7.1-.6L12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7z',
@@ -45,7 +47,8 @@ const sectionIcons = {
   sources: 'M5 19h.01M5 12a7 7 0 0 1 7 7M5 5a14 14 0 0 1 14 14',
   rules: 'M6 4v16m6-16v16m6-16v16M3 9h6m0 6h6m0-7h6',
   quality: 'M5 4h14v16H5zM8 12l3 3 5-5',
-  push: 'M12 11a3 3 0 1 0 0-6a3 3 0 0 0 0 6ZM5 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2',
+  'client-services': 'M12 11a3 3 0 1 0 0-6a3 3 0 0 0 0 6ZM5 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2',
+  users: 'M12 11a3 3 0 1 0 0-6a3 3 0 0 0 0 6ZM5 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2',
 };
 let counts = {};
 const narrow = window.matchMedia('(max-width: 760px)');
@@ -60,7 +63,7 @@ export function setNavigationCounts(values) {
 }
 
 function primaryLink(item, active) {
-  const href = item.base || '/#/' + item.links[0].route;
+  const href = '#/' + item.links[0].route;
   return html`<a class="module-link ${active ? 'active' : ''}" href="${href}" title="${item.label}"
     data-section="${item.key}" aria-current="${active ? 'location' : 'false'}">
     <span class="module-icon"><svg viewBox="0 0 24 24" aria-hidden="true">
@@ -71,7 +74,7 @@ function primaryLink(item, active) {
 }
 
 function childLinks(item, selected, current) {
-  const base = item.base || '/';
+  const base = '';
   return item.links.filter((link) => !link.minimum || can(link.minimum)).map(({ route, label, counter }) => {
     const active = route === selected;
     const aria = !active ? 'false' : route === current ? 'page' : 'location';
@@ -85,8 +88,9 @@ function childLinks(item, selected, current) {
 export function updateNavigation(route, adminSection) {
   const selected = adminSection || alias[route] || route;
   const isAsk = selected === 'ask';
-  const active = isAsk ? null : modules.find((item) => item.links.some((link) => link.route === selected)) || watch;
-  const groups = isAsk ? [] : [active];
+  document.body.dataset.module = selected.startsWith('atlas')?'atlas':selected;
+  const active = modules.find((item) => item.links.some((link) => link.route === selected)) || watch;
+  const groups = [active];
   if (active === watch) groups.push({ caption: 'Data · 数据', links: dataLinks });
   const items = modules.filter((item) => !item.minimum || can(item.minimum));
   const primary = document.getElementById('moduleNavigation');
@@ -97,8 +101,9 @@ export function updateNavigation(route, adminSection) {
   const brand = document.getElementById('railModuleContext');
   document.body.classList.toggle('ask-page', isAsk);
   context.textContent = active?.label || '';
+  context.parentElement.hidden = active.key === 'workspace' && selected === 'workspace';
   function placeModules() {
-    const topbar = narrow.matches || document.body.classList.contains('ask-page');
+    const topbar = narrow.matches;
     const target = topbar ? picker : primary.parentElement;
     const focused = document.activeElement;
     const moved = primaryModules.parentElement !== target;
@@ -129,7 +134,7 @@ export function updateNavigation(route, adminSection) {
   const key = [active?.key, selected, route === selected, ...items.map((item) => item.key)].join(':');
   if (primary.dataset.navigation === key) return;
   primary.dataset.navigation = key;
-  brand.hidden = isAsk;
+  brand.hidden = false;
   if (active) mount(brand, html`<span>${active.name}</span><strong>${active.label}</strong>`);
   const focused = document.activeElement;
   const containers = [primary, secondary, primaryModules];

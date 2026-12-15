@@ -122,10 +122,13 @@ async function renderOverview(root, days, params) {
   const hot = d.countries.filter((c) => c.heat.level === 'high').length;
 
   mount(root, html`
-    <div class="page-head"><div><h1>国别洞察</h1><p>${scope === 'focus'
+    <div class="page-head"><div><h1>国别研究终端</h1><p>${scope === 'focus'
       ? `当前筛选湖南 ${d.focus_total} 个重点国（口径：${f.source || '湖南省对非经贸合作三年行动计划'}）`
       : `覆盖非洲全部 ${t.countries} 国`}：风险热度、与上一周期的变化、机会信号、在管项目敞口和当地信源覆盖，全部由已采集的事件统计。</p></div></div>
     ${windowTabs(days)}
+    <section class="atlas-matrix-panel" aria-label="国别事件热度矩阵"><div><div class="atlas-matrix-label">COUNTRY SIGNAL MATRIX / ${days} DAYS</div><div class="atlas-matrix-grid">
+      ${d.countries.map(c=>html`<a class="atlas-matrix-tile" data-level="${c.heat.level}" href="#/atlas?c=${c.country}&days=${days}" aria-label="${c.name}，风险事件 ${c.risk}，机会信号 ${c.opportunity}"><strong>${c.name}</strong><span>${c.country} · ${c.risk} / ${c.opportunity}</span></a>`)}</div><div class="atlas-matrix-legend"><span><i></i>未采集到风险事件</span><span><i></i>低热度</span><span><i></i>中热度</span><span><i></i>高热度</span></div></div>
+      <aside class="atlas-matrix-notes"><div class="atlas-matrix-stat"><strong>${t.active}<small> / ${t.countries}</small></strong><span>有入库动态的国家</span></div><div><h3>事件热度，不是投资评级</h3><p>色阶沿用既有事件热度口径；每格依次列出风险事件与机会信号数。</p></div><div><h3>覆盖与证据</h3><p>无记录不代表无风险。点击国家可核对事件、项目敞口与当地信源覆盖。</p></div></aside></section>
     <div class="kpis kpis-5">
       <div class="kpi"><span>有动态的国家</span><b>${t.active}<small class="of"> / ${t.countries}</small></b><small>其中 ${t.project_countries} 个有在管项目</small></div>
       <div class="kpi ${hot ? 'red' : ''}"><span>热度高的国家</span><b>${hot}</b><small>风险热度 ≥ 9</small></div>
@@ -192,6 +195,10 @@ async function renderCountry(root, iso, days) {
     <div class="page-head"><div>
       <a class="small" href="#/atlas?days=${days}">← 全部国家</a>
       <h1>${d.name}</h1>
+      <div class="badges">
+        <a class="btn sm" href="#/radar-procurement?country=${iso}&days=${days}">当地采购</a>
+        <a class="btn sm" href="#/radar-deadlines?country=${iso}&days=${days}">投标截止日历</a>
+      </div>
       <div class="badges" style="margin-top:6px">${d.focus ? badge('重点国', 'brand') : ''}${heatBadge(d.heat)}<span class="muted small">${d.rule}</span></div></div>
       <div class="right">
         ${can('analyst') ? html`<button type="button" class="btn sm" id="followBtn" ${d.followed ? raw('disabled') : ''}>${d.followed ? '已关注' : '关注这个国家'}</button>` : ''}
@@ -271,7 +278,7 @@ async function renderCountry(root, iso, days) {
       ${d.sources.length ? html`<div class="chips">${d.sources.map((s) => html`<span class="chip">${s.name}
           ${!s.enabled ? badge('已停用') : s.last_status === 'error' ? badge('采集异常', 'amber') : ''}</span>`)}</div>`
       : html`<p class="muted">还没有${d.name}的当地信源，只靠区域和国际媒体，容易漏掉地方新闻。${can('operator')
-        ? html`可以在 <a href="/admin/#/sources">管理台 · 信源管理</a> 添加。` : '可以请运营在管理台添加。'}</p>`}
+        ? html`可以在 <a href="/team#/sources">运营管理 · 信源管理</a> 添加。` : '可以请运营在运营管理中添加。'}</p>`}
     </section>`);
 
   loadLatestNews(root.querySelector('[data-latest-news]'), d.country);
@@ -289,8 +296,7 @@ async function renderCountry(root, iso, days) {
     columnChart(root.querySelector('#trendChart'), d.series, SERIES,
       { tick: (b) => b.label, tipTitle: (b) => b.range, integer: true });
   };
-  draw();
-  redrawOnResize(draw);
+  return draw;
 }
 
 async function renderSpecialty(root, days, params, route) {
@@ -346,7 +352,26 @@ export async function render(root, params) {
   const route = root.dataset.route;
   const days = WINDOWS.some(([d]) => String(d) === params.days) ? Number(params.days) : 30;
   if (route !== 'atlas') await renderSpecialty(root, days, params, route);
-  else if (params.c) await renderCountry(root, params.c.toUpperCase(), days);
+  else if (params.c) {
+    const draw = await renderCountry(root, params.c.toUpperCase(), days);
+    const content=document.createElement('div');
+    while(root.firstChild)content.append(root.firstChild);
+    mount(root,html`<div class="guard-atlas-terminal"><nav class="card guard-atlas-directory" aria-label="国家研究目录"><h2>国家研究目录</h2>
+      <input type="search" aria-label="搜索国家名称或代码" placeholder="国家或代码" data-country-search />
+      <p hidden data-no-country role="status">没有匹配的国家</p>
+      ${Object.entries(state.meta.countries).sort((a,b)=>a[1].localeCompare(b[1],'zh')).map(([iso,name])=>html`<a data-iso="${iso}" href="#/atlas?c=${iso}&days=${days}" aria-current="${iso===params.c.toUpperCase()?'page':'false'}">${name}</a>`)}</nav><section data-atlas-content></section></div>`);
+    root.querySelector('[data-atlas-content]').append(content);
+    const directory = root.querySelector('.guard-atlas-directory');
+    const links = [...directory.querySelectorAll('[data-iso]')];
+    directory.querySelector('[data-country-search]').addEventListener('input', event => {
+      const key = event.target.value.trim().toUpperCase();
+      for (const link of links) link.hidden = !(link.textContent + link.dataset.iso).toUpperCase().includes(key);
+      directory.querySelector('[data-no-country]').hidden = links.some(link => !link.hidden);
+    });
+    // Measure the trend only after the country directory takes its grid column.
+    draw();
+    redrawOnResize(draw);
+  }
   else await renderOverview(root, days, params);
   root.querySelectorAll('[data-days]').forEach((b) => b.addEventListener('click',
     () => { const { page, ...filters } = params; navigate(route, { ...filters, days: b.dataset.days }); }));

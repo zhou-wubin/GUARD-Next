@@ -4,6 +4,7 @@ from datetime import date, timedelta
 
 import httpx
 import pytest
+from sqlalchemy import select
 
 from qianshao.models import Article, Event, FetchRun, Source
 from qianshao.pipeline import runner
@@ -132,6 +133,69 @@ def _client(notices):
             return httpx.Response(404)
         return httpx.Response(200, json={"total": str(len(notices)), "procnotices": notices})
     return PoliteClient(transport=httpx.MockTransport(handler), sleep=lambda _: None, delay=0)
+
+
+def test_pipeline_records_same_url_changes_without_duplicates_or_new_project_alerts(session, wb_source):
+    from qianshao.models import ProcurementRevision
+    from qianshao.api.public import procurement_catalog
+    raw = notice()
+    first = runner.run_pipeline(source_ids=[wb_source.id], force=True, client=_client([raw]))
+    assert session.get(FetchRun, first).new_articles == 1
+    article = session.scalar(select(Article))
+    original_id = article.id
+    assert len(session.scalars(select(ProcurementRevision)).all()) == 1
+    runner.run_pipeline(source_ids=[wb_source.id], force=True, client=_client([raw]))
+    assert len(session.scalars(select(ProcurementRevision)).all()) == 1
+    changed = raw | {'submission_deadline_date':str(today()+timedelta(days=40))+'T00:00:00Z'}
+    run_id = runner.run_pipeline(source_ids=[wb_source.id], force=True, client=_client([changed]))
+    session.expire_all()
+    revisions = session.scalars(select(ProcurementRevision).order_by(ProcurementRevision.id)).all()
+    assert len(revisions) == 2 and 'deadline' in revisions[-1].changed_fields
+    assert session.scalar(select(Article)).id == original_id
+    run = session.get(FetchRun, run_id)
+    assert run.new_articles == 0 and run.new_events == 0 and run.new_alerts == 0
+    assert procurement_catalog(session)['items'][0]['deadline'] == str(today()+timedelta(days=40))
+    # An already-indexed notice can be shortened to an expired date; it must leave active results.
+    expired = raw | {'submission_deadline_date':str(today()-timedelta(days=1))+'T00:00:00Z'}
+    runner.run_pipeline(source_ids=[wb_source.id], force=True, client=_client([expired]))
+    session.expire_all()
+    assert procurement_catalog(session)['total'] == 0
+    assert procurement_catalog(session,status='closed')['total'] == 1
+    assert len(session.scalars(select(ProcurementRevision)).all()) == 3
+    runner.run_pipeline(source_ids=[wb_source.id], force=True, client=_client([expired | {'id':'NEW-EXPIRED'}]))
+    assert len(session.scalars(select(Article)).all()) == 1
+
+
+def test_notice_noop_keeps_translation_and_time_only_edit_is_versioned(session, wb_source):
+    from qianshao.models import ProcurementRevision
+    raw = notice()
+    runner.run_pipeline(source_ids=[wb_source.id],force=True,client=_client([raw]))
+    article=session.scalar(select(Article))
+    article.labels=article.labels | {'title_zh':'已完成的中文翻译'}
+    article.labeler='llm';session.commit()
+    fetched_at=article.fetched_at
+    runner.run_pipeline(source_ids=[wb_source.id],force=True,client=_client([raw]))
+    session.expire_all()
+    assert article.labeler=='llm' and article.labels['title_zh']=='已完成的中文翻译'
+    assert article.fetched_at==fetched_at
+    assert len(session.scalars(select(ProcurementRevision)).all())==1
+    runner.run_pipeline(source_ids=[wb_source.id],force=True,client=_client([raw | {'submission_deadline_time':'15:00'}]))
+    session.expire_all()
+    revisions=session.scalars(select(ProcurementRevision).order_by(ProcurementRevision.id)).all()
+    assert revisions[-1].changed_fields==['deadline_details']
+    assert revisions[-1].before['deadline_details'].endswith('10:00')
+    assert revisions[-1].after['deadline_details'].endswith('15:00')
+
+
+def test_human_notice_edits_are_not_overwritten_by_refetch(session, wb_source):
+    from qianshao.models import ProcurementRevision
+    raw=notice()
+    runner.run_pipeline(source_ids=[wb_source.id],force=True,client=_client([raw]))
+    article=session.scalar(select(Article));article.title='Human reviewed title';article.labeler='human';session.commit()
+    runner.run_pipeline(source_ids=[wb_source.id],force=True,client=_client([raw | {'bid_description':'Changed upstream'}]))
+    session.expire_all()
+    assert article.title=='Human reviewed title'
+    assert len(session.scalars(select(ProcurementRevision)).all())==1
 
 
 def test_pipeline_merges_only_same_reference(session, wb_source):

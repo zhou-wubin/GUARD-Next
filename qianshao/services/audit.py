@@ -14,6 +14,7 @@ from . import settings as config_store
 from . import taxonomy_store
 
 ACTIONS = {
+    "catalog.review": "目录字段核验",
     "settings.update": "修改配置", "settings.reset": "配置恢复默认",
     "taxonomy.save": "修改词典", "taxonomy.create": "新增词典条目", "taxonomy.delete": "词典恢复默认",
     "source.create": "新增信源", "source.update": "修改信源", "source.delete": "删除信源",

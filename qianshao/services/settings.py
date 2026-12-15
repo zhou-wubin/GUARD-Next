@@ -29,8 +29,12 @@ class Spec:
 
 SPECS: dict[str, Spec] = {
     "llm_enabled": Spec("llm", "开启大模型打标", bool, help="关闭时只用规则词典打标"),
-    "llm_provider": Spec("llm", "供应商", str, ("deepseek", "claude"), help="国内服务器建议 DeepSeek"),
-    "llm_model": Spec("llm", "模型", str, help="留空用供应商默认：deepseek-flash / claude-opus-5-5"),
+    "llm_provider": Spec("llm", "供应商", str, ("qwen", "deepseek", "claude"), help="支持阿里云百炼千问、DeepSeek 和 Claude"),
+    "llm_model": Spec("llm", "模型", str, help="留空用供应商默认：qwen-flash / deepseek-flash / claude-opus-5-5"),
+    "qwen_api_key": Spec("llm", "百炼 API Key", str, secret=True,
+                         help="使用百炼模型 API 密钥；密钥地域须与接口地址一致"),
+    "qwen_base_url": Spec("llm", "百炼接口地址", str,
+                          help="默认北京；其他地域请填对应的百炼 OpenAI 兼容地址（以 /compatible-mode/v1 结尾）"),
     "deepseek_api_key": Spec("llm", "DeepSeek API Key", str, secret=True),
     "anthropic_api_key": Spec("llm", "Claude API Key", str, secret=True),
     "llm_daily_limit": Spec("llm", "每日调用上限", int, help="超过后当天其余文章只用规则打标；0 表示不限"),
@@ -71,6 +75,7 @@ def _defaults() -> dict[str, Any]:
     return {
         "llm_enabled": s.llm_enabled, "llm_provider": s.llm_provider, "llm_model": s.llm_model,
         "deepseek_api_key": s.deepseek_api_key, "anthropic_api_key": s.anthropic_api_key, "llm_daily_limit": 0,
+        "qwen_api_key": s.qwen_api_key, "qwen_base_url": s.qwen_base_url,
         "webhook_url": s.webhook_url, "webhook_format": s.webhook_format, "push_kinds": ["strong"],
         "freshness_days": s.freshness_days, "cluster_window_days": 7, "cluster_threshold": 0.35,
         "cross_border_title": 0.45, "cross_border_title_with_org": 0.30, "cross_border_mechanisms": ["aviation"],

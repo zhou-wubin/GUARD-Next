@@ -275,7 +275,7 @@ def _wb_date(n: dict) -> datetime | None:
         return datetime.fromisoformat(raw) if raw else None
 
 
-def worldbank_item(n: dict) -> RawItem | None:
+def worldbank_item(n: dict, *, include_closed: bool = False) -> RawItem | None:
     """一条采购公告 → RawItem；非洲以外、个人咨询顾问、未知公告类型、已过截止日期的招标返回 None。"""
     iso = wb_country(n.get("project_ctry_name")) or wb_country(n.get("contact_ctry_name"))
     stage = _WB_STAGE.get(n.get("notice_type") or "")
@@ -285,7 +285,7 @@ def worldbank_item(n: dict) -> RawItem | None:
     award = wb_award(n.get("notice_text") or "") if stage == "awarded" else {"firms": [], "amount": ""}
     published = _wb_date(n)
     deadline = (n.get("submission_deadline_date") or "")[:10]
-    if stage == "tendering" and deadline and deadline < today().isoformat():
+    if not include_closed and stage == "tendering" and deadline and deadline < today().isoformat():
         return None  # 抓到时已经截止，投不了了
     title = clean_text(n.get("bid_description") or "") or f"{n.get('notice_type')} – {project}"
     head = [f"World Bank procurement notice: {n.get('notice_type')}",
@@ -329,7 +329,9 @@ def fetch_worldbank(client: PoliteClient, source) -> list[RawItem]:
         data = resp.json()
     except ValueError as exc:
         raise ValueError(f"世界银行接口返回的不是 JSON：{resp.text[:200]}") from exc
-    return [item for n in data.get("procnotices") or [] if (item := worldbank_item(n))]
+    # The runner needs expired records to correct notices already in the index;
+    # it still excludes expired notices that have never been collected.
+    return [item for n in data.get("procnotices") or [] if (item := worldbank_item(n, include_closed=True))]
 
 
 def _newsdata_page(client: PoliteClient, params: dict[str, str], key: str) -> dict:
