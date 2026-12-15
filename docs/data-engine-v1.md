@@ -24,4 +24,4 @@ Pipeline: ingest -> immutable source snapshot -> schema-validated extraction -> 
 
 ## Acceptance
 No orphan foreign keys, no cross-tenant access, no unapproved public data, repeat import creates no duplicate entities, all published material facts traceable, unknowns remain unknown, coordinate and unit validation, procurement revisions preserve history, existing endpoints remain compatible until explicit cutover.
-Production schema and data volume are not yet verified. This document is a design baseline, not a completed migration.
+See [catalog migration V1](CATALOG-MIGRATION-V1.md) for the implemented subset, source boundaries and recovery procedure.

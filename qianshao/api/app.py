@@ -10,6 +10,7 @@ from .. import db
 from ..config import get_settings
 from ..services import auth, taxonomy_store
 from .admin import router as admin_router
+from .catalog import router as catalog_router
 from .ask import router as ask_router
 from .auth_routes import router as auth_router
 from .decisions import router as decision_router
@@ -177,6 +178,7 @@ def create_app() -> FastAPI:
     app.include_router(ask_router)
     app.include_router(knowledge_router)
     app.include_router(router)
+    app.include_router(catalog_router)
     app.include_router(admin_router)
     app.mount("/", StaticFiles(directory=settings.web_dir, html=True), name="web")
     return app

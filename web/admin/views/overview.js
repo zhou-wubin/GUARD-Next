@@ -16,7 +16,7 @@ export async function render(root) {
   const llm = o.llm;
   mount(root, html`
     <div class="page-head"><div><h1>运营概览</h1><p>采集、打标、推送的运行状态。数字按服务器所在时区的今天统计。</p></div>
-      <div class="right"><a class="btn primary" href="#/tasks">去采集与任务</a></div></div>
+      <div class="right"><a class="btn" href="#/catalog">数据目录与审核</a><a class="btn primary" href="#/tasks">去采集与任务</a></div></div>
 
     <section class="card service-inbox">
       <div class="section-head"><h2>客户服务</h2><a href="#/client-services">全部需求 →</a></div>

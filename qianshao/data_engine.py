@@ -24,7 +24,7 @@ entities = Table("de_entities", metadata, pk(),
     Column("published", Boolean, nullable=False, server_default=false()),
     Column("created_at", DateTime, nullable=False, default=now),
     Column("updated_at", DateTime, nullable=False, default=now, onupdate=now),
-    CheckConstraint("kind IN ('country','organization','industry','park','infrastructure')"))
+    CheckConstraint("kind IN ('country','organization','industry','park','infrastructure','investment','procurement','regulation','risk','provider','academy','indicator')"))
 def entity_pk():
     return Column("id", String(36), ForeignKey("de_entities.id"), primary_key=True)
 
@@ -96,3 +96,53 @@ Index("ix_de_claim_entity_field", claims.c.entity_id, claims.c.field_name)
 def create_catalog(engine):
     """Explicit additive bootstrap for disposable/staging databases; not a versioned migration."""
     metadata.create_all(engine)
+
+# Twelve domains use a single identity registry. Only explicit migrations
+# install these tables, never the web startup path.
+DOMAINS = {
+    'country': '国别', 'organization': '企业机构', 'industry': '产业分类',
+    'park': '工业园区', 'infrastructure': '基础设施', 'investment': '投资项目',
+    'procurement': '采购公告', 'regulation': '法规政策', 'risk': '风险事件',
+    'provider': '服务机构', 'academy': '培训活动', 'indicator': '经济指标',
+}
+investments = Table("de_investment_projects", metadata, entity_pk(),
+    ref("country_id","de_countries.id"), ref("sponsor_id","de_organizations.id",True),
+    Column("stage",String(60)), Column("capital",Numeric(24,4)), Column("currency",String(3)),
+    CheckConstraint("capital IS NULL OR (capital >= 0 AND currency IS NOT NULL AND length(currency)=3)"))
+procurements = Table("de_procurements", metadata, entity_pk(),
+    ref("country_id","de_countries.id"), ref("buyer_id","de_organizations.id",True),
+    Column("source_system",String(40),nullable=False), Column("reference",String(240),nullable=False),
+    UniqueConstraint("source_system","reference"))
+notice_versions = Table("de_notice_versions",metadata,pk(),
+    ref("procurement_id","de_procurements.id"),ref("snapshot_id","de_source_snapshots.id"),
+    Column("article_id",Integer), Column("stage",String(32)),Column("deadline",Date),
+    Column("recorded_at",DateTime,nullable=False,default=now),
+    UniqueConstraint("procurement_id","snapshot_id"))
+regulations = Table("de_regulations", metadata, entity_pk(),ref("country_id","de_countries.id"),
+    Column("document_code",String(160)),Column("version",String(80)),
+    Column("effective_from",Date),Column("effective_to",Date),
+    CheckConstraint("effective_to IS NULL OR effective_from IS NULL OR effective_from<=effective_to"))
+risks = Table("de_risk_events",metadata,entity_pk(),ref("country_id","de_countries.id",True),
+    Column("legacy_event_id",Integer,unique=True),Column("occurred_on",Date),Column("category",String(80)))
+providers = Table("de_service_providers",metadata,entity_pk(),
+    ref("organization_id","de_organizations.id"),ref("country_id","de_countries.id",True),
+    Column("specialty",String(120),nullable=False),Column("qualifications",JSON))
+academy = Table("de_academy_events",metadata,entity_pk(),ref("country_id","de_countries.id",True),
+    Column("starts_on",Date),Column("ends_on",Date),Column("organizer",String(200)),
+    CheckConstraint("ends_on IS NULL OR (starts_on IS NOT NULL AND starts_on<=ends_on)"))
+indicators = Table("de_economic_indicators",metadata,entity_pk(),ref("country_id","de_countries.id"),
+    Column("series",String(100),nullable=False),Column("period",String(32),nullable=False),
+    Column("unit",String(60),nullable=False),Column("value",Numeric(30,8)),
+    UniqueConstraint("country_id","series","period","unit"))
+payloads = Table("de_snapshot_payloads",metadata,
+    Column("snapshot_id",String(36),ForeignKey("de_source_snapshots.id"),primary_key=True),
+    Column("payload",Text,nullable=False))
+reviews = Table("de_review_log",metadata,pk(),ref("claim_id","de_field_claims.id"),
+    Column("actor",String(150),nullable=False), Column("result",String(20),nullable=False),
+    Column("reason",Text,nullable=False),Column("reviewed_at",DateTime,nullable=False,default=now))
+versions = Table("de_migrations",metadata,Column("version",Integer,primary_key=True),
+    Column("digest",String(64),nullable=False),Column("applied_at",DateTime,nullable=False))
+Index("ix_de_claim_queue",claims.c.review_status,claims.c.observed_at)
+Index("uq_de_claim_observation",claims.c.entity_id,claims.c.snapshot_id,claims.c.field_name,unique=True)
+Index("uq_de_fact_current",claims.c.entity_id,claims.c.field_name,unique=True,
+      sqlite_where=claims.c.review_status=="accepted",postgresql_where=claims.c.review_status=="accepted")

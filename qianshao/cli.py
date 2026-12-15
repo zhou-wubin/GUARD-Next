@@ -170,6 +170,11 @@ def main() -> None:
                 if not args.kind:
                     from .services.editorial import refresh_sources
                     refresh_sources()
+                    try:
+                        from .catalog_pipeline import sync_worker
+                        sync_worker(db.engine)
+                    except Exception as exc:
+                        logging.error("目录同步失败，等下次重试 (%s)", type(exc).__name__)
             except Exception:
                 if args.once:
                     raise

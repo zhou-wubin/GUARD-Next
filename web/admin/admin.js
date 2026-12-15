@@ -15,6 +15,7 @@ const routes = {
   rules: ['业务规则参数', () => import('./views/rules.js')],
   knowledge: ['专业知识库', () => import('./views/knowledge.js')],
   push: ['推送渠道', () => import('./views/push.js')],
+  catalog: ['数据目录与审核', () => import('./views/catalog.js')],
   quality: ['数据质量', () => import('./views/quality.js')],
   audit: ['操作日志', () => import('./views/audit.js')],
   content: ['内容运营', () => import('./views/content.js')],
@@ -29,7 +30,7 @@ const sections = {
   overview: [['overview', '运行概览']],
   data: [['sources', '信源管理'], ['content', '内容运营'], ['tasks', '采集与任务'], ['articles', '采集文章'], ['push', '推送渠道']],
   strategy: [['rules', '业务规则'], ['taxonomy', '标签词典'], ['llm', '模型配置'], ['usage', '费用与用量'], ['knowledge', '专业知识库']],
-  governance: [['quality', '数据质量'], ['audit', '操作日志']],
+  governance: [['quality', '数据质量'], ['catalog', '数据目录与审核'], ['audit', '操作日志']],
   customers: [['client-services', '客户服务'], ['entitlements', '产品权益'], ['memberships', '原会员兼容']],
   accounts: [['users', '用户与权限'], ['integrations', '应用接入']],
 };
